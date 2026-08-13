@@ -1,0 +1,251 @@
+import React, { useState } from 'react';
+import { useFinance } from '../context/FinanceContext';
+import {
+  PieChart,
+  Edit2,
+  AlertTriangle,
+  CheckCircle2,
+  Building2,
+  MapPin,
+  ShieldAlert,
+  Info,
+  X
+} from 'lucide-react';
+
+export const BudgetingView = () => {
+  const {
+    budgets,
+    expenses,
+    procurement,
+    payroll,
+    userRole,
+    setBudgetAmount
+  } = useFinance();
+
+  const [activeTab, setActiveTab] = useState('department');
+  const [editingBudget, setEditingBudget] = useState(null);
+  const [newBudgetAmount, setNewBudgetAmount] = useState('');
+  const [showTaxStub, setShowTaxStub] = useState(false);
+
+  const calculateSpend = (type, name) => {
+    let exp = 0;
+    let prc = 0;
+    let pay = 0;
+
+    if (type === 'department') {
+      exp = expenses.filter(e => e.department === name && e.status === 'Approved').reduce((a, b) => a + Number(b.amount || 0), 0);
+      prc = procurement.filter(p => p.department === name && p.cfoApproval === 'Approved').reduce((a, b) => a + Number(b.estimatedCost || 0), 0);
+      pay = payroll.filter(p => p.department === name).reduce((a, b) => a + Number(b.grossSalary || 0), 0);
+    } else if (type === 'location') {
+      exp = expenses.filter(e => e.location === name && e.status === 'Approved').reduce((a, b) => a + Number(b.amount || 0), 0);
+      prc = procurement.filter(p => p.location === name && p.cfoApproval === 'Approved').reduce((a, b) => a + Number(b.estimatedCost || 0), 0);
+      pay = payroll.filter(p => p.location === name).reduce((a, b) => a + Number(b.grossSalary || 0), 0);
+    }
+
+    return { exp, prc, pay, total: exp + prc + pay };
+  };
+
+  const filteredBudgets = budgets.filter(b => b.type === activeTab);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+            Budgeting & Financial Controls
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-mono font-bold">
+              CFO Controlled
+            </span>
+          </h2>
+          <p className="text-xs text-slate-600 font-medium mt-1">
+            Define departmental & location spending limits. Soft-flag overage alerts without blocking operational flow.
+          </p>
+        </div>
+
+        <button
+          onClick={() => setShowTaxStub(true)}
+          className="btn btn-secondary text-xs shadow-xs"
+        >
+          <Info className="w-4 h-4 text-emerald-700" />
+          Extensibility Architecture (Tax Rules Engine)
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
+        <button
+          onClick={() => setActiveTab('department')}
+          className={`px-4 py-2 rounded-lg text-xs font-extrabold transition-all ${
+            activeTab === 'department'
+              ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+              : 'text-slate-600 hover:text-slate-900 bg-white border border-slate-200'
+          }`}
+        >
+          Departmental Budgets
+        </button>
+        <button
+          onClick={() => setActiveTab('location')}
+          className={`px-4 py-2 rounded-lg text-xs font-extrabold transition-all ${
+            activeTab === 'location'
+              ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+              : 'text-slate-600 hover:text-slate-900 bg-white border border-slate-200'
+          }`}
+        >
+          Location Budgets
+        </button>
+      </div>
+
+      {/* Budget Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {filteredBudgets.map(b => {
+          const spendObj = calculateSpend(b.type, b.name);
+          const percentUsed = b.amount > 0 ? (spendObj.total / b.amount) * 100 : 0;
+          const isOver = spendObj.total > b.amount;
+
+          return (
+            <div key={b.id} className={`glass-card p-6 space-y-4 ${isOver ? 'border-amber-300 bg-amber-50/20' : 'border-slate-200'}`}>
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    {b.type === 'department' ? <Building2 className="w-4 h-4 text-emerald-700" /> : <MapPin className="w-4 h-4 text-emerald-700" />}
+                    {b.name}
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium">Budget ID: {b.id}</p>
+                </div>
+
+                {userRole === 'cfo' && (
+                  <button
+                    onClick={() => {
+                      setEditingBudget(b);
+                      setNewBudgetAmount(b.amount);
+                    }}
+                    className="p-2 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-800 text-slate-600 transition-colors border border-slate-200"
+                    title="Edit Budget Limit"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Progress Meter */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs font-bold">
+                  <span className="text-slate-600">Actual Spend vs. Budget Limit</span>
+                  <span className={`amount-mono ${isOver ? 'text-amber-800' : 'text-slate-900'}`}>
+                    ${spendObj.total.toLocaleString()} / ${b.amount.toLocaleString()} ({percentUsed.toFixed(1)}%)
+                  </span>
+                </div>
+                <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      isOver ? 'bg-amber-500' : percentUsed > 80 ? 'bg-amber-400' : 'bg-emerald-600'
+                    }`}
+                    style={{ width: `${Math.min(percentUsed, 100)}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Breakdown Pills */}
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                <div className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-center">
+                  <p className="text-[10px] text-slate-500 font-bold">Expenses</p>
+                  <p className="text-xs font-mono text-emerald-800 font-bold">${spendObj.exp.toLocaleString()}</p>
+                </div>
+                <div className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-center">
+                  <p className="text-[10px] text-slate-500 font-bold">Procurement</p>
+                  <p className="text-xs font-mono text-emerald-800 font-bold">${spendObj.prc.toLocaleString()}</p>
+                </div>
+                <div className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-center">
+                  <p className="text-[10px] text-slate-500 font-bold">Payroll</p>
+                  <p className="text-xs font-mono text-emerald-800 font-bold">${spendObj.pay.toLocaleString()}</p>
+                </div>
+              </div>
+
+              {/* Soft Warning Banner */}
+              {isOver && (
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2 font-medium">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Soft Flag: Spend exceeds budget limit by ${(spendObj.total - b.amount).toLocaleString()}</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Edit Budget Modal */}
+      {editingBudget && (
+        <div className="modal-overlay">
+          <div className="modal-content p-6 space-y-4 max-w-sm">
+            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+              <Edit2 className="w-4 h-4 text-emerald-700" />
+              Set Budget Limit for {editingBudget.name}
+            </h3>
+
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase">Target Budget ($ USD)</label>
+              <input
+                type="number"
+                value={newBudgetAmount}
+                onChange={(e) => setNewBudgetAmount(e.target.value)}
+                className="input-field mt-1 amount-mono"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
+              <button onClick={() => setEditingBudget(null)} className="btn btn-secondary text-xs">
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  setBudgetAmount(editingBudget.id, newBudgetAmount);
+                  setEditingBudget(null);
+                }}
+                className="btn btn-primary text-xs"
+              >
+                Save Budget
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tax Rules Architecture Modal */}
+      {showTaxStub && (
+        <div className="modal-overlay">
+          <div className="modal-content p-6 space-y-4 max-w-lg">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-emerald-700" />
+                Section 3.10 Compliance Architecture
+              </h3>
+              <button onClick={() => setShowTaxStub(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs space-y-3 text-slate-700 font-medium">
+              <p>
+                <strong>Future Tax Engine Readiness:</strong> In v1, tax calculations are explicitly out of scope. However, the data model is pre-structured with decoupled schema fields:
+              </p>
+              <ul className="list-disc pl-4 space-y-1 text-slate-600 font-mono">
+                <li>amount_net (Base gross expense/salary)</li>
+                <li>tax_jurisdiction_id (State / Country tax rate stub)</li>
+                <li>deduction_rules (FICA, Medicare, VAT, Corp Tax)</li>
+              </ul>
+              <p className="text-[11px] text-slate-500 italic">
+                When tax rules are enabled in v2, no database rebuilds or schema migrations will be required.
+              </p>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-200">
+              <button onClick={() => setShowTaxStub(false)} className="btn btn-secondary text-xs">
+                Close Architecture Brief
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
