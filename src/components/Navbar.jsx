@@ -1,9 +1,26 @@
 import React from 'react';
 import { useFinance } from '../context/FinanceContext';
-import { Shield, UserCheck, Bell, Building2, RefreshCw, FileText, ChevronDown } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { Shield, Bell, Building2, RefreshCw, FileText, LogOut } from 'lucide-react';
+
+const ROLE_BADGE = {
+  admin:   { label: 'Administrator', color: 'bg-red-100 text-red-700 border-red-200',     dot: 'bg-red-500'   },
+  cfo:     { label: 'CFO',           color: 'bg-amber-100 text-amber-700 border-amber-200',dot: 'bg-amber-500' },
+  manager: { label: 'Manager',       color: 'bg-blue-100 text-blue-700 border-blue-200',   dot: 'bg-blue-500'  },
+  staff:   { label: 'Finance Staff', color: 'bg-emerald-100 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+};
 
 export const Navbar = ({ onOpenAudit }) => {
-  const { userRole, setUserRole, pendingApprovalsCount, overdueVendorInvoicesCount, resetData } = useFinance();
+  const { pendingApprovalsCount, overdueVendorInvoicesCount, resetData } = useFinance();
+  const { user, logout } = useAuth();
+
+  const badge = ROLE_BADGE[user?.role] || ROLE_BADGE.staff;
+
+  const handleLogout = async () => {
+    if (confirm('Sign out of Finance Portal?')) {
+      await logout();
+    }
+  };
 
   return (
     <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-xs">
@@ -26,7 +43,7 @@ export const Navbar = ({ onOpenAudit }) => {
         </div>
       </div>
 
-      {/* Center Alerts & Role Switcher */}
+      {/* Right section */}
       <div className="flex items-center gap-3">
         {/* Pending Alerts Counter */}
         {pendingApprovalsCount > 0 && (
@@ -42,28 +59,6 @@ export const Navbar = ({ onOpenAudit }) => {
             <span>{overdueVendorInvoicesCount} Overdue Invoice{overdueVendorInvoicesCount > 1 ? 's' : ''}</span>
           </div>
         )}
-
-        {/* Role Switcher Box */}
-        <div className="flex items-center gap-2 bg-slate-100 border border-slate-200 rounded-xl p-1">
-          <div className="flex items-center gap-1.5 px-2.5 py-1">
-            <UserCheck className="w-4 h-4 text-emerald-700" />
-            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider hidden sm:inline">Role:</span>
-          </div>
-          
-          <div className="relative">
-            <select
-              value={userRole}
-              onChange={(e) => setUserRole(e.target.value)}
-              className="bg-white text-slate-900 text-xs font-bold px-3 py-1.5 pr-8 rounded-lg border border-slate-300 hover:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 cursor-pointer appearance-none shadow-xs"
-            >
-              <option value="cfo">CFO (Full Executive Access)</option>
-              <option value="manager">Manager (Approval Access)</option>
-              <option value="staff">Finance Staff (Operational Access)</option>
-              <option value="admin">Admin (System Configuration)</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-        </div>
 
         {/* Audit Log Quick Trigger */}
         <button
@@ -85,6 +80,32 @@ export const Navbar = ({ onOpenAudit }) => {
           title="Reset Portal Demo Data"
         >
           <RefreshCw className="w-4 h-4" />
+        </button>
+
+        {/* User Info + Role Badge */}
+        {user && (
+          <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+            <div className="hidden sm:block text-right">
+              <p className="text-xs font-bold text-slate-800 leading-tight">{user.full_name || user.email}</p>
+              <div className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${badge.color}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                {badge.label}
+              </div>
+            </div>
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white text-xs font-bold shadow-sm">
+              {(user.first_name?.[0] || user.email?.[0] || '?').toUpperCase()}
+            </div>
+          </div>
+        )}
+
+        {/* Logout Button */}
+        <button
+          onClick={handleLogout}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-red-600 text-white text-xs font-semibold transition-all duration-200 shadow-xs"
+          title="Sign Out"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Sign Out</span>
         </button>
       </div>
     </header>

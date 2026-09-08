@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { FinanceProvider, useFinance } from './context/FinanceContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { FinanceProvider } from './context/FinanceContext';
+import { LoginPage } from './components/LoginPage';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
@@ -15,41 +17,42 @@ import { ReportsView } from './components/ReportsView';
 import { AuditTrailView } from './components/AuditTrailView';
 import { AdminView } from './components/AdminView';
 
+// ─── Authenticated Main Layout ─────────────────────────────────────────────
 const MainLayout = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
 
   const renderContent = () => {
     switch (activeTab) {
-      case 'dashboard': return <DashboardView setActiveTab={setActiveTab} />;
-      case 'expenses': return <ExpensesView />;
-      case 'reimbursements': return <ReimbursementsView />;
-      case 'procurement': return <ProcurementView />;
-      case 'budgeting': return <BudgetingView />;
-      case 'payroll': return <PayrollView />;
+      case 'dashboard':       return <DashboardView setActiveTab={setActiveTab} />;
+      case 'expenses':        return <ExpensesView />;
+      case 'reimbursements':  return <ReimbursementsView />;
+      case 'procurement':     return <ProcurementView />;
+      case 'budgeting':       return <BudgetingView />;
+      case 'payroll':         return <PayrollView />;
       case 'vendor-invoices': return <VendorInvoicesView />;
       case 'client-invoices': return <ClientInvoicesView />;
-      case 'projects': return <ProjectsView />;
-      case 'reports': return <ReportsView />;
-      case 'audit': return <AuditTrailView />;
-      case 'admin': return <AdminView />;
-      default: return <DashboardView setActiveTab={setActiveTab} />;
+      case 'projects':        return <ProjectsView />;
+      case 'reports':         return <ReportsView />;
+      case 'audit':           return <AuditTrailView />;
+      case 'admin':           return <AdminView />;
+      default:                return <DashboardView setActiveTab={setActiveTab} />;
     }
   };
 
   return (
     <div className="app-container">
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
-      
+
       <div className="main-content">
         <Navbar onOpenAudit={() => setIsAuditModalOpen(true)} />
-        
+
         <main className="page-wrapper">
           {renderContent()}
         </main>
       </div>
 
-      {/* Audit Drawer Quick Modal */}
+      {/* Audit Quick Modal */}
       {isAuditModalOpen && (
         <div className="modal-overlay" onClick={() => setIsAuditModalOpen(false)}>
           <div className="modal-content max-w-4xl p-6" onClick={(e) => e.stopPropagation()}>
@@ -70,10 +73,39 @@ const MainLayout = () => {
   );
 };
 
-export default function App() {
+// ─── Auth Guard ────────────────────────────────────────────────────────────
+const AppContent = () => {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="text-center">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 mb-4 animate-pulse">
+            <span className="text-2xl">💼</span>
+          </div>
+          <p className="text-slate-400 text-sm mt-2 animate-pulse">Loading Finance Portal...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginPage />;
+  }
+
   return (
     <FinanceProvider>
       <MainLayout />
     </FinanceProvider>
+  );
+};
+
+// ─── Root App ──────────────────────────────────────────────────────────────
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }
