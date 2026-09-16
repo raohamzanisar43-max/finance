@@ -13,11 +13,14 @@ import {
   TrendingUp,
   History,
   Settings,
-  AlertCircle
+  AlertCircle,
+  LogOut
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 export const Sidebar = ({ activeTab, setActiveTab }) => {
   const { pendingApprovalsCount, overdueVendorInvoicesCount, userRole } = useFinance();
+  const { logout } = useAuth();
 
   const menuItems = [
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard, badge: null },
@@ -68,6 +71,17 @@ export const Sidebar = ({ activeTab, setActiveTab }) => {
             </button>
           );
         })}
+      </div>
+
+      {/* Sign Out Button */}
+      <div className="px-3 pb-2">
+        <button
+          onClick={() => logout()}
+          className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-600 hover:text-white hover:bg-rose-600 transition-all duration-150 border border-rose-200/60 hover:border-rose-600 shadow-xs"
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          <span>Sign Out</span>
+        </button>
       </div>
 
       {/* Role Notice Footer */}

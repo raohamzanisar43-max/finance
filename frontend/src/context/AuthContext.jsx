@@ -54,11 +54,15 @@ export const AuthProvider = ({ children }) => {
   // ─── Logout ────────────────────────────────────────────────────────────
   const logout = useCallback(async () => {
     const refresh = localStorage.getItem('fp_refresh_token');
-    try {
-      if (refresh) await authAPI.logout(refresh);
-    } catch { /* ignore */ }
     clearTokens();
     setUser(null);
+    if (refresh) {
+      try {
+        await authAPI.logout(refresh);
+      } catch {
+        /* ignore backend blacklist errors on logout */
+      }
+    }
   }, []);
 
   // ─── Role helpers ──────────────────────────────────────────────────────

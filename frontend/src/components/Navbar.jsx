@@ -17,9 +17,7 @@ export const Navbar = ({ onOpenAudit }) => {
   const badge = ROLE_BADGE[user?.role] || ROLE_BADGE.staff;
 
   const handleLogout = async () => {
-    if (confirm('Sign out of Finance Portal?')) {
-      await logout();
-    }
+    await logout();
   };
 
   return (
