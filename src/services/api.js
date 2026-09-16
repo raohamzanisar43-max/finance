@@ -4,13 +4,13 @@
  */
 
 const API_URLS = {
-  auth:        'http://localhost:9000/api',
-  expenses:    'http://localhost:9001/api',
-  procurement: 'http://localhost:9002/api',
-  payroll:     'http://localhost:9003/api',
-  projects:    'http://localhost:9004/api',
-  budgeting:   'http://localhost:9005/api',
-  audit:       'http://localhost:9006/api',
+  auth:        'http://localhost:8000/api',
+  expenses:    'http://localhost:8001/api',
+  procurement: 'http://localhost:8002/api',
+  payroll:     'http://localhost:8003/api',
+  projects:    'http://localhost:8004/api',
+  budgeting:   'http://localhost:8005/api',
+  audit:       'http://localhost:8006/api',
 };
 
 // ─── Token Management ──────────────────────────────────────────────────────

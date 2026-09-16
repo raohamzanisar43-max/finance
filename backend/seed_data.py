@@ -1,16 +1,13 @@
 """
-Finance Portal — Master Seed Data Script
-Run this ONCE after first migrations to populate all services with demo data.
-
-Usage:
-  python backend/seed_data.py
+Finance Portal - Master Seed Data Script
+Populates auth and expenses services with demo data.
 """
-import os, sys, django
+import os, sys, subprocess
 
-# ─── Seed Auth Service ─────────────────────────────────────────────────────
 def seed_auth():
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'auth_service'))
     os.environ['DJANGO_SETTINGS_MODULE'] = 'auth_service.settings'
+    import django
     django.setup()
 
     from users.models import FinanceUser
@@ -31,17 +28,10 @@ def seed_auth():
         else:
             print(f'  [Auth] Already exists: {u["email"]}')
 
-
 def seed_expenses():
-    # Reset sys.path and django setup for this service
-    sys.path = [p for p in sys.path if 'auth_service' not in p]
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'expenses_service'))
-
-    # Re-initialize django for new settings
-    from importlib import import_module
-    import django.conf
-    django.conf.settings._wrapped = None
     os.environ['DJANGO_SETTINGS_MODULE'] = 'expenses_service.settings'
+    import django
     django.setup()
 
     from expenses.models import Expense, Reimbursement
@@ -71,14 +61,18 @@ def seed_expenses():
             r.save()
             print(f'  [Reimbursements] Created: {r.ref_id}')
 
-
 if __name__ == '__main__':
-    print('\n=== Finance Portal — Seeding Auth Service ===')
-    seed_auth()
-    print('\n=== Finance Portal — Seeding Expenses Service ===')
-    seed_expenses()
-    print('\n✅ Seed complete! Demo users:')
-    print('   admin@finance.com   | Admin@1234    (Admin)')
-    print('   cfo@finance.com     | CFO@12345     (CFO)')
-    print('   manager@finance.com | Manager@123   (Manager)')
-    print('   staff@finance.com   | Staff@1234    (Staff)')
+    if len(sys.argv) > 1 and sys.argv[1] == '--auth':
+        print('\n=== Finance Portal - Seeding Auth Service ===')
+        seed_auth()
+    elif len(sys.argv) > 1 and sys.argv[1] == '--expenses':
+        print('\n=== Finance Portal - Seeding Expenses Service ===')
+        seed_expenses()
+    else:
+        subprocess.run([sys.executable, __file__, '--auth'], check=True)
+        subprocess.run([sys.executable, __file__, '--expenses'], check=True)
+        print('\n[OK] Seed complete! Demo users:')
+        print('   admin@finance.com   | Admin@1234    (Admin)')
+        print('   cfo@finance.com     | CFO@12345     (CFO)')
+        print('   manager@finance.com | Manager@123   (Manager)')
+        print('   staff@finance.com   | Staff@1234    (Staff)')
