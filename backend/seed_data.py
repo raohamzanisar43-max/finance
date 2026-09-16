@@ -5,8 +5,8 @@ Populates auth and expenses services with demo data.
 import os, sys, subprocess
 
 def seed_auth():
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'auth_service'))
-    os.environ['DJANGO_SETTINGS_MODULE'] = 'auth_service.settings'
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'auth'))
+    os.environ['DJANGO_SETTINGS_MODULE'] = 'config.settings'
     import django
     django.setup()
 
@@ -29,8 +29,8 @@ def seed_auth():
             print(f'  [Auth] Already exists: {u["email"]}')
 
 def seed_expenses():
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'expenses_service'))
-    os.environ['DJANGO_SETTINGS_MODULE'] = 'expenses_service.settings'
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'expenses'))
+    os.environ['DJANGO_SETTINGS_MODULE'] = 'config.settings'
     import django
     django.setup()
 
