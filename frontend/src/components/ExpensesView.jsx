@@ -12,8 +12,26 @@ import {
   MapPin,
   Clock,
   ShieldCheck,
+  Search,
+  Check,
   X
 } from 'lucide-react';
+import {
+  Button,
+  Badge,
+  Card,
+  Modal,
+  Input,
+  Select,
+  TableContainer,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeader,
+  TableCell,
+  EmptyState
+} from './ui';
 
 export const ExpensesView = () => {
   const {
@@ -106,306 +124,301 @@ export const ExpensesView = () => {
           </p>
         </div>
 
-        <button
+        <Button
           onClick={() => setIsModalOpen(true)}
-          className="btn btn-primary text-xs shadow-sm"
+          variant="primary"
+          size="sm"
+          icon={Plus}
         >
-          <Plus className="w-4 h-4" />
           Log New Expense Record
-        </button>
+        </Button>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-3">
+      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
-          <input
-            type="text"
-            placeholder="Search expenses by ID, category, or description..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="input-field max-w-sm"
-          />
+          <div className="w-full sm:w-72">
+            <Input
+              type="text"
+              icon={Search}
+              placeholder="Search by ID, category, or description..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
 
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="input-field w-auto font-medium"
-          >
-            <option value="All">All Statuses</option>
-            <option value="Pending">Pending Approval</option>
-            <option value="Approved">Approved</option>
-            <option value="Rejected">Rejected</option>
-          </select>
+          <div className="w-full sm:w-auto">
+            <Select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+            >
+              <option value="All">All Statuses</option>
+              <option value="Pending">Pending Approval</option>
+              <option value="Approved">Approved</option>
+              <option value="Rejected">Rejected</option>
+            </Select>
+          </div>
 
-          <select
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            className="input-field w-auto font-medium"
-          >
-            <option value="All">All Categories</option>
-            {categories.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <div className="w-full sm:w-auto">
+            <Select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+            >
+              <option value="All">All Categories</option>
+              {categories.map(c => <option key={c} value={c}>{c}</option>)}
+            </Select>
+          </div>
 
-          <select
-            value={filterDepartment}
-            onChange={(e) => setFilterDepartment(e.target.value)}
-            className="input-field w-auto font-medium"
-          >
-            <option value="All">All Departments</option>
-            {departments.map(d => <option key={d} value={d}>{d}</option>)}
-          </select>
+          <div className="w-full sm:w-auto">
+            <Select
+              value={filterDepartment}
+              onChange={(e) => setFilterDepartment(e.target.value)}
+            >
+              <option value="All">All Departments</option>
+              {departments.map(d => <option key={d} value={d}>{d}</option>)}
+            </Select>
+          </div>
         </div>
-      </div>
+      </Card>
 
       {/* Expense Table */}
-      <div className="glass-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="custom-table">
-            <thead>
-              <tr>
-                <th>Expense ID</th>
-                <th>Category & Description</th>
-                <th>Amount</th>
-                <th>Dept & Location</th>
-                <th>Project</th>
-                <th>Receipt</th>
-                <th>Approval Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredExpenses.length === 0 ? (
-                <tr>
-                  <td colSpan="8" className="text-center py-8 text-slate-500 text-xs">
-                    No expense records found matching current filters.
-                  </td>
-                </tr>
-              ) : (
-                filteredExpenses.map(exp => (
-                  <tr key={exp.id}>
-                    <td className="font-mono text-xs font-bold text-emerald-700">{exp.id}</td>
-                    <td>
-                      <div>
-                        <p className="font-bold text-slate-900">{exp.description}</p>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold border border-slate-200">
-                          {exp.category}
-                        </span>
+      <TableContainer>
+        <Table>
+          <TableHead>
+            <tr>
+              <TableHeader>Expense ID</TableHeader>
+              <TableHeader>Category & Description</TableHeader>
+              <TableHeader>Amount</TableHeader>
+              <TableHeader>Dept & Location</TableHeader>
+              <TableHeader>Project</TableHeader>
+              <TableHeader>Receipt</TableHeader>
+              <TableHeader>Approval Status</TableHeader>
+              <TableHeader>Actions</TableHeader>
+            </tr>
+          </TableHead>
+          <TableBody>
+            {filteredExpenses.length === 0 ? (
+              <TableRow hover={false}>
+                <TableCell colSpan={8} className="p-0">
+                  <EmptyState
+                    icon={FileText}
+                    title="No expense records found"
+                    description="No expenses matched your current search query or filter criteria."
+                    action={
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setFilterStatus('All');
+                          setFilterCategory('All');
+                          setFilterDepartment('All');
+                        }}
+                      >
+                        Reset Filters
+                      </Button>
+                    }
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredExpenses.map(exp => (
+                <TableRow key={exp.id}>
+                  <TableCell className="font-mono text-xs font-bold text-emerald-700">{exp.id}</TableCell>
+                  <TableCell>
+                    <div>
+                      <p className="font-bold text-slate-900">{exp.description}</p>
+                      <span className="inline-block mt-0.5 text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold border border-slate-200">
+                        {exp.category}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="font-mono text-slate-900 text-base font-extrabold">
+                    ${exp.amount.toLocaleString()}
+                  </TableCell>
+                  <TableCell>
+                    <div className="text-xs text-slate-700">
+                      <p className="font-bold">{exp.department}</p>
+                      <p className="text-[10px] text-slate-500 font-medium">{exp.location}</p>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <span className="text-xs text-emerald-800 font-bold">{exp.project || 'General'}</span>
+                  </TableCell>
+                  <TableCell>
+                    {exp.receipt ? (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewReceiptUrl(exp.receipt)}
+                        className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-800 font-bold underline"
+                      >
+                        <Paperclip className="w-3.5 h-3.5" />
+                        View Receipt
+                      </button>
+                    ) : (
+                      <span className="text-xs text-slate-400">None</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <div className="space-y-1">
+                      <Badge variant={exp.status} dot>
+                        {exp.status}
+                      </Badge>
+                      <div className="text-[10px] text-slate-500 space-x-2 font-medium">
+                        <span>Mgr: <strong className={exp.managerApproval === 'Approved' ? 'text-emerald-700' : exp.managerApproval === 'Rejected' ? 'text-rose-600' : 'text-amber-600'}>{exp.managerApproval}</strong></span>
+                        <span>CFO: <strong className={exp.cfoApproval === 'Approved' ? 'text-emerald-700' : exp.cfoApproval === 'Rejected' ? 'text-rose-600' : 'text-amber-600'}>{exp.cfoApproval}</strong></span>
                       </div>
-                    </td>
-                    <td className="amount-mono text-slate-900 text-base font-extrabold">
-                      ${exp.amount.toLocaleString()}
-                    </td>
-                    <td>
-                      <div className="text-xs text-slate-700">
-                        <p className="font-bold">{exp.department}</p>
-                        <p className="text-[10px] text-slate-500 font-medium">{exp.location}</p>
-                      </div>
-                    </td>
-                    <td>
-                      <span className="text-xs text-emerald-800 font-bold">{exp.project || 'General'}</span>
-                    </td>
-                    <td>
-                      {exp.receipt ? (
-                        <button
-                          onClick={() => setPreviewReceiptUrl(exp.receipt)}
-                          className="flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-800 font-bold underline"
-                        >
-                          <Paperclip className="w-3.5 h-3.5" />
-                          View Receipt
-                        </button>
-                      ) : (
-                        <span className="text-xs text-slate-400">None</span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-1.5">
+                      {exp.status === 'Pending' && (userRole === 'cfo' || userRole === 'manager') && (
+                        <>
+                          <Button
+                            size="xs"
+                            variant="primary"
+                            onClick={() => approveExpense(exp.id, userRole)}
+                            title="Approve Expense"
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="danger"
+                            onClick={() => rejectExpense(exp.id, userRole)}
+                            title="Reject Expense"
+                          >
+                            Reject
+                          </Button>
+                        </>
                       )}
-                    </td>
-                    <td>
-                      <div className="space-y-1">
-                        <span className={`badge ${
-                          exp.status === 'Approved' ? 'badge-approved' :
-                          exp.status === 'Rejected' ? 'badge-rejected' : 'badge-pending'
-                        }`}>
-                          {exp.status}
-                        </span>
-                        <div className="text-[10px] text-slate-500 space-x-2 font-medium">
-                          <span>Mgr: <strong className={exp.managerApproval === 'Approved' ? 'text-emerald-700' : exp.managerApproval === 'Rejected' ? 'text-rose-600' : 'text-amber-600'}>{exp.managerApproval}</strong></span>
-                          <span>CFO: <strong className={exp.cfoApproval === 'Approved' ? 'text-emerald-700' : exp.cfoApproval === 'Rejected' ? 'text-rose-600' : 'text-amber-600'}>{exp.cfoApproval}</strong></span>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="flex items-center gap-1.5">
-                        {exp.status === 'Pending' && (userRole === 'cfo' || userRole === 'manager') && (
-                          <>
-                            <button
-                              onClick={() => approveExpense(exp.id, userRole)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-600 hover:text-white text-xs font-bold border border-emerald-300 transition-colors shadow-xs"
-                              title="Approve Expense"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => rejectExpense(exp.id, userRole)}
-                              className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 hover:bg-rose-600 hover:text-white text-xs font-bold border border-rose-300 transition-colors shadow-xs"
-                              title="Reject Expense"
-                            >
-                              Reject
-                            </button>
-                          </>
-                        )}
-                        {exp.status !== 'Pending' && (
-                          <span className="text-[11px] text-slate-400 italic">No action</span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                      {exp.status !== 'Pending' && (
+                        <span className="text-[11px] text-slate-400 italic">No action</span>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
       {/* Log Expense Modal */}
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                <FileText className="w-5 h-5 text-emerald-700" />
-                Log Expense Record (Finance Staff)
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Log Expense Record (Finance Staff)"
+        description="Submit a new verified business expense for Manager & CFO approval."
+        size="lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              label="Category"
+              value={formData.category}
+              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+            >
+              {categories.map(c => <option key={c} value={c}>{c}</option>)}
+            </Select>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Category</label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    {categories.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Amount ($ USD)</label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 2400"
-                    value={formData.amount}
-                    onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 uppercase">Expense Description</label>
-                <input
-                  type="text"
-                  placeholder="e.g. AWS Cloud Server Reservation Renewal"
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="input-field mt-1"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Department</label>
-                  <select
-                    value={formData.department}
-                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    {departments.map(d => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Location</label>
-                  <select
-                    value={formData.location}
-                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    {locations.map(l => <option key={l} value={l}>{l}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Associated Project</label>
-                  <select
-                    value={formData.project}
-                    onChange={(e) => setFormData({ ...formData, project: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    <option value="">None / General</option>
-                    {projects.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 uppercase">Attach Receipt Document (Image / PDF)</label>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={handleReceiptUpload}
-                  className="input-field mt-1 text-xs"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="btn btn-secondary text-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary text-xs"
-                >
-                  Submit for Approval
-                </button>
-              </div>
-            </form>
+            <Input
+              label="Amount ($ USD)"
+              type="number"
+              prefix="$"
+              placeholder="e.g. 2400"
+              value={formData.amount}
+              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+              required
+            />
           </div>
-        </div>
-      )}
+
+          <Input
+            label="Expense Description"
+            type="text"
+            placeholder="e.g. AWS Cloud Server Reservation Renewal"
+            value={formData.description}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            required
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Select
+              label="Department"
+              value={formData.department}
+              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+            >
+              {departments.map(d => <option key={d} value={d}>{d}</option>)}
+            </Select>
+
+            <Select
+              label="Location"
+              value={formData.location}
+              onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+            >
+              {locations.map(l => <option key={l} value={l}>{l}</option>)}
+            </Select>
+
+            <Select
+              label="Associated Project"
+              value={formData.project}
+              onChange={(e) => setFormData({ ...formData, project: e.target.value })}
+            >
+              <option value="">None / General</option>
+              {projects.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+            </Select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 tracking-wide mb-1.5">
+              Attach Receipt Document (Image / PDF)
+            </label>
+            <input
+              type="file"
+              accept="image/*,.pdf"
+              onChange={handleReceiptUpload}
+              className="w-full rounded-xl bg-white border border-slate-300 text-xs text-slate-700 p-2 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4 mt-6">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+            >
+              Submit for Approval
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Receipt Viewer Modal */}
-      {previewReceiptUrl && (
-        <div className="modal-overlay" onClick={() => setPreviewReceiptUrl(null)}>
-          <div className="modal-content p-6 space-y-4 max-w-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                <Paperclip className="w-4 h-4 text-emerald-700" />
-                Attached Receipt Proof
-              </h3>
-              <button onClick={() => setPreviewReceiptUrl(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-center p-4 bg-slate-50 rounded-xl border border-slate-200 min-h-[300px]">
-              <img
-                src={previewReceiptUrl}
-                alt="Receipt Preview"
-                className="max-h-[400px] object-contain rounded-lg shadow-md"
-              />
-            </div>
-          </div>
+      <Modal
+        isOpen={Boolean(previewReceiptUrl)}
+        onClose={() => setPreviewReceiptUrl(null)}
+        title="Attached Receipt Proof"
+        description="Verified receipt uploaded with this expense claim."
+        size="md"
+      >
+        <div className="flex items-center justify-center p-4 bg-slate-50 rounded-2xl border border-slate-200 min-h-[260px]">
+          <img
+            src={previewReceiptUrl || ''}
+            alt="Receipt Preview"
+            className="max-h-[380px] object-contain rounded-xl shadow-md"
+          />
         </div>
-      )}
+      </Modal>
     </div>
   );
 };
+
+export default ExpensesView;

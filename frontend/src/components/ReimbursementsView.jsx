@@ -8,8 +8,25 @@ import {
   DollarSign,
   User,
   Calendar,
-  X
+  X,
+  FileCheck
 } from 'lucide-react';
+import {
+  Button,
+  Badge,
+  Card,
+  Modal,
+  Input,
+  Select,
+  TableContainer,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeader,
+  TableCell,
+  EmptyState
+} from './ui';
 
 export const ReimbursementsView = () => {
   const {
@@ -84,52 +101,68 @@ export const ReimbursementsView = () => {
           </p>
         </div>
 
-        <button
+        <Button
           onClick={() => setIsModalOpen(true)}
-          className="btn btn-primary text-xs shadow-sm"
+          variant="primary"
+          size="sm"
+          icon={Plus}
         >
-          <Plus className="w-4 h-4" />
           Log Reimbursement Claim
-        </button>
+        </Button>
       </div>
 
-      <div className="glass-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="custom-table">
-            <thead>
-              <tr>
-                <th>Claim ID</th>
-                <th>Employee Name</th>
-                <th>Reason / Description</th>
-                <th>Amount</th>
-                <th>Dept & Location</th>
-                <th>Receipt Proof</th>
-                <th>Status</th>
-                <th>Payment Date</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reimbursements.map(rmb => (
-                <tr key={rmb.id}>
-                  <td className="font-mono text-xs font-bold text-emerald-700">{rmb.id}</td>
-                  <td className="font-bold text-slate-900 flex items-center gap-2">
-                    <User className="w-3.5 h-3.5 text-slate-500" />
-                    {rmb.employeeName}
-                  </td>
-                  <td className="text-slate-700 text-xs font-medium">{rmb.reason}</td>
-                  <td className="amount-mono text-emerald-700 font-extrabold text-base">
+      <TableContainer>
+        <Table>
+          <TableHead>
+            <tr>
+              <TableHeader>Claim ID</TableHeader>
+              <TableHeader>Employee Name</TableHeader>
+              <TableHeader>Reason / Description</TableHeader>
+              <TableHeader>Amount</TableHeader>
+              <TableHeader>Dept & Location</TableHeader>
+              <TableHeader>Receipt Proof</TableHeader>
+              <TableHeader>Status</TableHeader>
+              <TableHeader>Payment Date</TableHeader>
+              <TableHeader>Actions</TableHeader>
+            </tr>
+          </TableHead>
+          <TableBody>
+            {reimbursements.length === 0 ? (
+              <TableRow hover={false}>
+                <TableCell colSpan={9} className="p-0">
+                  <EmptyState
+                    icon={RotateCcw}
+                    title="No reimbursement claims"
+                    description="No employee reimbursement claims have been logged yet."
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              reimbursements.map(rmb => (
+                <TableRow key={rmb.id}>
+                  <TableCell className="font-mono text-xs font-bold text-emerald-700">{rmb.id}</TableCell>
+                  <TableCell>
+                    <div className="font-bold text-slate-900 flex items-center gap-2">
+                      <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{rmb.employeeName}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-slate-700 text-xs font-medium">{rmb.reason}</TableCell>
+                  <TableCell className="font-mono text-emerald-700 font-extrabold text-base">
                     ${rmb.amount.toLocaleString()}
-                  </td>
-                  <td className="text-xs text-slate-700">
-                    <p className="font-bold">{rmb.department}</p>
-                    <p className="text-[10px] text-slate-500 font-medium">{rmb.location}</p>
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
+                    <div className="text-xs text-slate-700">
+                      <p className="font-bold">{rmb.department}</p>
+                      <p className="text-[10px] text-slate-500 font-medium">{rmb.location}</p>
+                    </div>
+                  </TableCell>
+                  <TableCell>
                     {rmb.receipt ? (
                       <button
+                        type="button"
                         onClick={() => setPreviewReceiptUrl(rmb.receipt)}
-                        className="flex items-center gap-1 text-xs text-emerald-700 hover:underline font-bold"
+                        className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-800 hover:underline font-bold"
                       >
                         <Paperclip className="w-3.5 h-3.5" />
                         Receipt
@@ -137,195 +170,189 @@ export const ReimbursementsView = () => {
                     ) : (
                       <span className="text-xs text-slate-400">None</span>
                     )}
-                  </td>
-                  <td>
-                    <span className={`badge ${
-                      rmb.status === 'Paid' ? 'badge-paid' :
-                      rmb.status === 'Approved' ? 'badge-approved' : 'badge-pending'
-                    }`}>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={rmb.status} dot>
                       {rmb.status}
-                    </span>
-                  </td>
-                  <td className="font-mono text-xs text-slate-600 font-medium">
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-slate-600 font-medium">
                     {rmb.paidDate || '—'}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     <div className="flex items-center gap-2">
                       {rmb.status === 'Pending' && userRole === 'cfo' && (
-                        <button
+                        <Button
+                          size="xs"
+                          variant="primary"
                           onClick={() => approveReimbursement(rmb.id)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-600 hover:text-white text-xs font-bold border border-emerald-300 shadow-xs"
                         >
                           CFO Approve
-                        </button>
+                        </Button>
                       )}
 
                       {rmb.status === 'Approved' && (
-                        <button
+                        <Button
+                          size="xs"
+                          variant="success"
                           onClick={() => setPayModalId(rmb.id)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 text-xs font-bold shadow-xs"
                         >
                           Mark Paid
-                        </button>
+                        </Button>
                       )}
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
       {/* Log Reimbursement Modal */}
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                <RotateCcw className="w-5 h-5 text-emerald-700" />
-                Log Out-of-Pocket Claim (Finance Staff)
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Log Out-of-Pocket Claim (Finance Staff)"
+        description="Record an employee reimbursement claim with supporting receipt proof."
+        size="lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Employee Name"
+              type="text"
+              placeholder="e.g. Sarah Jenkins"
+              value={formData.employeeName}
+              onChange={(e) => setFormData({ ...formData, employeeName: e.target.value })}
+              required
+            />
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Employee Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Sarah Jenkins"
-                    value={formData.employeeName}
-                    onChange={(e) => setFormData({ ...formData, employeeName: e.target.value })}
-                    className="input-field mt-1"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Claim Amount ($ USD)</label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 450"
-                    value={formData.amount}
-                    onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 uppercase">Reason / Supporting Expense Details</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Overseas Client Dinner & Taxi Fares"
-                  value={formData.reason}
-                  onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
-                  className="input-field mt-1"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Department</label>
-                  <select
-                    value={formData.department}
-                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    {departments.map(d => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Location</label>
-                  <select
-                    value={formData.location}
-                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    {locations.map(l => <option key={l} value={l}>{l}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 uppercase">Upload Supporting Receipt</label>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={handleReceiptUpload}
-                  className="input-field mt-1 text-xs"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary text-xs">
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary text-xs">
-                  Submit Claim
-                </button>
-              </div>
-            </form>
+            <Input
+              label="Claim Amount ($ USD)"
+              type="number"
+              prefix="$"
+              placeholder="e.g. 450"
+              value={formData.amount}
+              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+              required
+            />
           </div>
-        </div>
-      )}
+
+          <Input
+            label="Reason / Supporting Expense Details"
+            type="text"
+            placeholder="e.g. Overseas Client Dinner & Taxi Fares"
+            value={formData.reason}
+            onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
+            required
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              label="Department"
+              value={formData.department}
+              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+            >
+              {departments.map(d => <option key={d} value={d}>{d}</option>)}
+            </Select>
+
+            <Select
+              label="Location"
+              value={formData.location}
+              onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+            >
+              {locations.map(l => <option key={l} value={l}>{l}</option>)}
+            </Select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 tracking-wide mb-1.5">
+              Upload Supporting Receipt
+            </label>
+            <input
+              type="file"
+              accept="image/*,.pdf"
+              onChange={handleReceiptUpload}
+              className="w-full rounded-xl bg-white border border-slate-300 text-xs text-slate-700 p-2 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4 mt-6">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+            >
+              Submit Claim
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Confirm Payment Date Modal */}
-      {payModalId && (
-        <div className="modal-overlay">
-          <div className="modal-content p-6 space-y-4 max-w-sm">
-            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-emerald-700" />
-              Confirm Payment Execution Date
-            </h3>
-
-            <div>
-              <label className="text-xs font-bold text-slate-700 uppercase">Payment Date</label>
-              <input
-                type="date"
-                value={paidDateInput}
-                onChange={(e) => setPaidDateInput(e.target.value)}
-                className="input-field mt-1"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
-              <button onClick={() => setPayModalId(null)} className="btn btn-secondary text-xs">
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  markReimbursementPaid(payModalId, paidDateInput);
-                  setPayModalId(null);
-                }}
-                className="btn btn-primary text-xs"
-              >
-                Confirm Paid
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        isOpen={Boolean(payModalId)}
+        onClose={() => setPayModalId(null)}
+        title="Confirm Payment Execution Date"
+        description="Specify the date when reimbursement was transferred."
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPayModalId(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                markReimbursementPaid(payModalId, paidDateInput);
+                setPayModalId(null);
+              }}
+            >
+              Confirm Paid
+            </Button>
+          </>
+        }
+      >
+        <Input
+          label="Payment Date"
+          type="date"
+          value={paidDateInput}
+          onChange={(e) => setPaidDateInput(e.target.value)}
+        />
+      </Modal>
 
       {/* Receipt Modal */}
-      {previewReceiptUrl && (
-        <div className="modal-overlay" onClick={() => setPreviewReceiptUrl(null)}>
-          <div className="modal-content p-6 max-w-md" onClick={(e) => e.stopPropagation()}>
-            <div className="flex justify-between border-b border-slate-200 pb-2 mb-4">
-              <h3 className="text-sm font-bold text-slate-900">Supporting Claim Receipt</h3>
-              <button onClick={() => setPreviewReceiptUrl(null)} className="text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
-            </div>
-            <img src={previewReceiptUrl} alt="Receipt" className="w-full rounded-lg border border-slate-200" />
-          </div>
+      <Modal
+        isOpen={Boolean(previewReceiptUrl)}
+        onClose={() => setPreviewReceiptUrl(null)}
+        title="Supporting Claim Receipt"
+        description="Verified receipt uploaded with this reimbursement claim."
+        size="md"
+      >
+        <div className="flex items-center justify-center p-4 bg-slate-50 rounded-2xl border border-slate-200 min-h-[240px]">
+          <img
+            src={previewReceiptUrl || ''}
+            alt="Receipt"
+            className="max-h-[380px] object-contain rounded-xl shadow-md"
+          />
         </div>
-      )}
+      </Modal>
     </div>
   );
 };
+
+export default ReimbursementsView;

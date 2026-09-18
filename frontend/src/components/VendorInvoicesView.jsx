@@ -10,6 +10,22 @@ import {
   DollarSign,
   X
 } from 'lucide-react';
+import {
+  Button,
+  Badge,
+  Card,
+  Modal,
+  Input,
+  Select,
+  TableContainer,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeader,
+  TableCell,
+  EmptyState
+} from './ui';
 
 export const VendorInvoicesView = () => {
   const {
@@ -56,9 +72,9 @@ export const VendorInvoicesView = () => {
           <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
             Vendor Invoices (Money Out)
             {overdueVendorInvoicesCount > 0 && (
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 font-mono font-bold">
+              <Badge variant="overdue" size="sm" dot>
                 {overdueVendorInvoicesCount} Overdue Alert
-              </span>
+              </Badge>
             )}
           </h2>
           <p className="text-xs text-slate-600 font-medium mt-1">
@@ -66,162 +82,160 @@ export const VendorInvoicesView = () => {
           </p>
         </div>
 
-        <button
+        <Button
           onClick={() => setIsModalOpen(true)}
-          className="btn btn-primary text-xs shadow-sm"
+          variant="primary"
+          size="sm"
+          icon={Plus}
         >
-          <Plus className="w-4 h-4" />
           Log Vendor Invoice
-        </button>
+        </Button>
       </div>
 
-      <div className="glass-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="custom-table">
-            <thead>
-              <tr>
-                <th>Invoice ID</th>
-                <th>Vendor & Description</th>
-                <th>Amount</th>
-                <th>Due Date</th>
-                <th>Linked Order</th>
-                <th>Payment Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {vendorInvoices.map(inv => (
-                <tr key={inv.id}>
-                  <td className="font-mono text-xs font-bold text-emerald-700">{inv.id}</td>
-                  <td>
+      <TableContainer>
+        <Table>
+          <TableHead>
+            <tr>
+              <TableHeader>Invoice ID</TableHeader>
+              <TableHeader>Vendor & Description</TableHeader>
+              <TableHeader>Amount</TableHeader>
+              <TableHeader>Due Date</TableHeader>
+              <TableHeader>Linked Order</TableHeader>
+              <TableHeader>Payment Status</TableHeader>
+              <TableHeader>Actions</TableHeader>
+            </tr>
+          </TableHead>
+          <TableBody>
+            {vendorInvoices.length === 0 ? (
+              <TableRow hover={false}>
+                <TableCell colSpan={7} className="p-0">
+                  <EmptyState
+                    icon={FileSpreadsheet}
+                    title="No vendor invoices found"
+                    description="No incoming vendor invoices have been recorded yet."
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              vendorInvoices.map(inv => (
+                <TableRow key={inv.id}>
+                  <TableCell className="font-mono text-xs font-bold text-emerald-700">{inv.id}</TableCell>
+                  <TableCell>
                     <div>
                       <p className="font-bold text-slate-900">{inv.vendorName}</p>
                       <p className="text-xs text-slate-500 font-medium">{inv.description || 'Vendor Payable'}</p>
                     </div>
-                  </td>
-                  <td className="amount-mono text-slate-900 font-extrabold text-base">
+                  </TableCell>
+                  <TableCell className="font-mono text-slate-900 font-extrabold text-base">
                     ${inv.amount.toLocaleString()}
-                  </td>
-                  <td className="font-mono text-xs text-slate-700 font-bold">
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-slate-700 font-bold">
                     {inv.dueDate}
-                  </td>
-                  <td className="text-xs text-emerald-800 font-mono font-bold">
+                  </TableCell>
+                  <TableCell className="text-xs text-emerald-800 font-mono font-bold">
                     {inv.linkedProcurementId || '—'}
-                  </td>
-                  <td>
-                    <span className={`badge ${
-                      inv.status === 'Paid' ? 'badge-paid' :
-                      inv.status === 'Overdue' ? 'badge-overdue' : 'badge-unpaid'
-                    }`}>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={inv.status} dot>
                       {inv.status}
-                    </span>
-                  </td>
-                  <td>
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
                     {inv.status !== 'Paid' && (
-                      <button
+                      <Button
+                        size="xs"
+                        variant="primary"
                         onClick={() => markVendorInvoicePaid(inv.id)}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-600 hover:text-white text-xs font-bold border border-emerald-300 transition-colors shadow-xs"
                       >
                         Mark Invoice Paid
-                      </button>
+                      </Button>
                     )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
       {/* Log Vendor Invoice Modal */}
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-emerald-700" />
-                Log Received Vendor Invoice
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Log Received Vendor Invoice"
+        description="Record incoming invoice details and payment due date."
+        size="lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Vendor Name"
+              type="text"
+              placeholder="e.g. Slack Technologies Inc"
+              value={formData.vendorName}
+              onChange={(e) => setFormData({ ...formData, vendorName: e.target.value })}
+              required
+            />
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Vendor Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Slack Technologies Inc"
-                    value={formData.vendorName}
-                    onChange={(e) => setFormData({ ...formData, vendorName: e.target.value })}
-                    className="input-field mt-1"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Invoice Amount ($ USD)</label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 8200"
-                    value={formData.amount}
-                    onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Payment Due Date</label>
-                  <input
-                    type="date"
-                    value={formData.dueDate}
-                    onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
-                    className="input-field mt-1 font-mono"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Link Procurement Record</label>
-                  <select
-                    value={formData.linkedProcurementId}
-                    onChange={(e) => setFormData({ ...formData, linkedProcurementId: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    <option value="">None / Standalone Invoice</option>
-                    {procurement.map(p => <option key={p.id} value={p.id}>{p.id} - {p.item}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 uppercase">Description / Notes</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Enterprise License Annual Renewal Invoice"
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="input-field mt-1"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary text-xs">
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary text-xs">
-                  Log Invoice
-                </button>
-              </div>
-            </form>
+            <Input
+              label="Invoice Amount ($ USD)"
+              type="number"
+              prefix="$"
+              placeholder="e.g. 8200"
+              value={formData.amount}
+              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+              required
+            />
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Payment Due Date"
+              type="date"
+              value={formData.dueDate}
+              onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
+              required
+            />
+
+            <Select
+              label="Link Procurement Record"
+              value={formData.linkedProcurementId}
+              onChange={(e) => setFormData({ ...formData, linkedProcurementId: e.target.value })}
+            >
+              <option value="">None / Standalone Invoice</option>
+              {procurement.map(p => <option key={p.id} value={p.id}>{p.id} - {p.item}</option>)}
+            </Select>
+          </div>
+
+          <Input
+            label="Description / Notes"
+            type="text"
+            placeholder="e.g. Enterprise License Annual Renewal Invoice"
+            value={formData.description}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+          />
+
+          <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4 mt-6">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+            >
+              Log Invoice
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };
+
+export default VendorInvoicesView;

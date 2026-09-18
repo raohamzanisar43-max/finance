@@ -11,6 +11,22 @@ import {
   DollarSign,
   X
 } from 'lucide-react';
+import {
+  Button,
+  Badge,
+  Card,
+  Modal,
+  Input,
+  Select,
+  TableContainer,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeader,
+  TableCell,
+  EmptyState
+} from './ui';
 
 export const ProcurementView = () => {
   const {
@@ -76,216 +92,211 @@ export const ProcurementView = () => {
           </p>
         </div>
 
-        <button
+        <Button
           onClick={() => setIsModalOpen(true)}
-          className="btn btn-primary text-xs shadow-sm"
+          variant="primary"
+          size="sm"
+          icon={Plus}
         >
-          <Plus className="w-4 h-4" />
           Raise Purchase Request
-        </button>
+        </Button>
       </div>
 
-      <div className="glass-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="custom-table">
-            <thead>
-              <tr>
-                <th>Request ID</th>
-                <th>Item & Vendor</th>
-                <th>Estimated Cost</th>
-                <th>Dept & Location</th>
-                <th>Linked Project</th>
-                <th>CFO Approval</th>
-                <th>Fulfillment State</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {procurement.map(prc => (
-                <tr key={prc.id}>
-                  <td className="font-mono text-xs font-bold text-emerald-700">{prc.id}</td>
-                  <td>
+      <TableContainer>
+        <Table>
+          <TableHead>
+            <tr>
+              <TableHeader>Request ID</TableHeader>
+              <TableHeader>Item & Vendor</TableHeader>
+              <TableHeader>Estimated Cost</TableHeader>
+              <TableHeader>Dept & Location</TableHeader>
+              <TableHeader>Linked Project</TableHeader>
+              <TableHeader>CFO Approval</TableHeader>
+              <TableHeader>Fulfillment State</TableHeader>
+              <TableHeader>Actions</TableHeader>
+            </tr>
+          </TableHead>
+          <TableBody>
+            {procurement.length === 0 ? (
+              <TableRow hover={false}>
+                <TableCell colSpan={8} className="p-0">
+                  <EmptyState
+                    icon={ShoppingCart}
+                    title="No procurement orders"
+                    description="No purchase requests have been raised yet."
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              procurement.map(prc => (
+                <TableRow key={prc.id}>
+                  <TableCell className="font-mono text-xs font-bold text-emerald-700">{prc.id}</TableCell>
+                  <TableCell>
                     <div>
                       <p className="font-bold text-slate-900">{prc.item}</p>
                       <p className="text-xs text-emerald-700 font-mono font-semibold">{prc.vendor}</p>
                     </div>
-                  </td>
-                  <td className="amount-mono text-slate-900 text-base font-extrabold">
+                  </TableCell>
+                  <TableCell className="font-mono text-slate-900 text-base font-extrabold">
                     ${prc.estimatedCost.toLocaleString()}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     <div className="text-xs text-slate-700 font-medium">
                       <p className="font-bold">{prc.department}</p>
                       <p className="text-[10px] text-slate-500">{prc.location}</p>
                     </div>
-                  </td>
-                  <td className="text-xs text-emerald-800 font-bold">
+                  </TableCell>
+                  <TableCell className="text-xs text-emerald-800 font-bold">
                     {prc.project || 'General'}
-                  </td>
-                  <td>
-                    <span className={`badge ${
-                      prc.cfoApproval === 'Approved' ? 'badge-approved' : 'badge-pending'
-                    }`}>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={prc.cfoApproval} dot>
                       {prc.cfoApproval}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`badge ${
-                      prc.fulfillmentStatus === 'Delivered' ? 'badge-delivered' :
-                      prc.fulfillmentStatus === 'Ordered' ? 'badge-ordered' : 'badge-pending'
-                    }`}>
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={prc.fulfillmentStatus} dot>
                       {prc.fulfillmentStatus}
-                    </span>
-                  </td>
-                  <td>
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
                     <div className="flex items-center gap-2">
                       {prc.cfoApproval === 'Pending' && userRole === 'cfo' && (
-                        <button
+                        <Button
+                          size="xs"
+                          variant="primary"
                           onClick={() => approveProcurement(prc.id)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-600 hover:text-white text-xs font-bold border border-emerald-300 shadow-xs"
                         >
                           Approve Request
-                        </button>
+                        </Button>
                       )}
 
                       {prc.cfoApproval === 'Approved' && prc.fulfillmentStatus === 'Pending' && (
-                        <button
+                        <Button
+                          size="xs"
+                          variant="success"
                           onClick={() => updateProcurementFulfillment(prc.id, 'Ordered')}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 text-xs font-bold shadow-xs"
                         >
                           Mark Ordered
-                        </button>
+                        </Button>
                       )}
 
                       {prc.fulfillmentStatus === 'Ordered' && (
-                        <button
+                        <Button
+                          size="xs"
+                          variant="secondary"
                           onClick={() => updateProcurementFulfillment(prc.id, 'Delivered')}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-600 hover:text-white text-xs font-bold border border-emerald-300 shadow-xs"
                         >
                           Confirm Delivered
-                        </button>
+                        </Button>
                       )}
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
       {/* New Purchase Request Modal */}
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                <ShoppingCart className="w-5 h-5 text-emerald-700" />
-                Raise Purchase Request (Software / Equipment)
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Raise Purchase Request (Software / Equipment)"
+        description="Submit a procurement requisition for company software or hardware."
+        size="lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Item / Tool Name"
+              type="text"
+              placeholder="e.g. AWS Enterprise Support Tier 1-Year"
+              value={formData.item}
+              onChange={(e) => setFormData({ ...formData, item: e.target.value })}
+              required
+            />
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Item / Tool Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. AWS Enterprise Support Tier 1-Year"
-                    value={formData.item}
-                    onChange={(e) => setFormData({ ...formData, item: e.target.value })}
-                    className="input-field mt-1"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Vendor Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Amazon Web Services Inc."
-                    value={formData.vendor}
-                    onChange={(e) => setFormData({ ...formData, vendor: e.target.value })}
-                    className="input-field mt-1"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Estimated Cost ($ USD)</label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 24000"
-                    value={formData.estimatedCost}
-                    onChange={(e) => setFormData({ ...formData, estimatedCost: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Department</label>
-                  <select
-                    value={formData.department}
-                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    {departments.map(d => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              {isOverBudgetNotice && (
-                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2 font-medium">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>
-                    Notice: Real-time budget check indicates this request represents a substantial budget allocation for {formData.department}.
-                  </span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Location</label>
-                  <select
-                    value={formData.location}
-                    onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    {locations.map(l => <option key={l} value={l}>{l}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Associated Project</label>
-                  <select
-                    value={formData.project}
-                    onChange={(e) => setFormData({ ...formData, project: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    <option value="">General Procurement</option>
-                    {projects.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary text-xs">
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary text-xs">
-                  Submit Purchase Request
-                </button>
-              </div>
-            </form>
+            <Input
+              label="Vendor Name"
+              type="text"
+              placeholder="e.g. Amazon Web Services Inc."
+              value={formData.vendor}
+              onChange={(e) => setFormData({ ...formData, vendor: e.target.value })}
+              required
+            />
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Estimated Cost ($ USD)"
+              type="number"
+              prefix="$"
+              placeholder="e.g. 24000"
+              value={formData.estimatedCost}
+              onChange={(e) => setFormData({ ...formData, estimatedCost: e.target.value })}
+              required
+            />
+
+            <Select
+              label="Department"
+              value={formData.department}
+              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+            >
+              {departments.map(d => <option key={d} value={d}>{d}</option>)}
+            </Select>
+          </div>
+
+          {isOverBudgetNotice && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5 font-medium">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                Notice: Real-time budget check indicates this request represents a substantial budget allocation for {formData.department}.
+              </span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              label="Location"
+              value={formData.location}
+              onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+            >
+              {locations.map(l => <option key={l} value={l}>{l}</option>)}
+            </Select>
+
+            <Select
+              label="Associated Project"
+              value={formData.project}
+              onChange={(e) => setFormData({ ...formData, project: e.target.value })}
+            >
+              <option value="">General Procurement</option>
+              {projects.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+            </Select>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4 mt-6">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+            >
+              Submit Purchase Request
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };
+
+export default ProcurementView;

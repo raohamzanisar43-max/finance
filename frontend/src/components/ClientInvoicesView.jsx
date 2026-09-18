@@ -9,6 +9,22 @@ import {
   TrendingUp,
   X
 } from 'lucide-react';
+import {
+  Button,
+  Badge,
+  Card,
+  Modal,
+  Input,
+  Select,
+  TableContainer,
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeader,
+  TableCell,
+  EmptyState
+} from './ui';
 
 export const ClientInvoicesView = () => {
   const {
@@ -62,149 +78,148 @@ export const ClientInvoicesView = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs shadow-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs shadow-xs flex items-center gap-1.5">
             <span className="text-slate-500 font-medium">Total Recorded Revenue: </span>
-            <span className="amount-mono text-emerald-700 font-extrabold">${totalRevenue.toLocaleString()}</span>
+            <span className="font-mono text-emerald-700 font-extrabold text-sm">${totalRevenue.toLocaleString()}</span>
           </div>
 
-          <button
+          <Button
             onClick={() => setIsModalOpen(true)}
-            className="btn btn-primary text-xs shadow-sm"
+            variant="primary"
+            size="sm"
+            icon={Plus}
           >
-            <Plus className="w-4 h-4" />
             Log Received Client Payment
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div className="glass-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="custom-table">
-            <thead>
-              <tr>
-                <th>Receipt ID</th>
-                <th>Client Name</th>
-                <th>Payment Received ($)</th>
-                <th>Date Payment Received</th>
-                <th>Linked Project</th>
-                <th>Payment Status</th>
-                <th>Notes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {clientInvoices.map(cli => (
-                <tr key={cli.id}>
-                  <td className="font-mono text-xs font-bold text-emerald-700">{cli.id}</td>
-                  <td className="font-bold text-slate-900">{cli.clientName}</td>
-                  <td className="amount-mono text-emerald-700 font-extrabold text-base">
+      <TableContainer>
+        <Table>
+          <TableHead>
+            <tr>
+              <TableHeader>Receipt ID</TableHeader>
+              <TableHeader>Client Name</TableHeader>
+              <TableHeader>Payment Received ($)</TableHeader>
+              <TableHeader>Date Payment Received</TableHeader>
+              <TableHeader>Linked Project</TableHeader>
+              <TableHeader>Payment Status</TableHeader>
+              <TableHeader>Notes</TableHeader>
+            </tr>
+          </TableHead>
+          <TableBody>
+            {clientInvoices.length === 0 ? (
+              <TableRow hover={false}>
+                <TableCell colSpan={7} className="p-0">
+                  <EmptyState
+                    icon={TrendingUp}
+                    title="No client payments recorded"
+                    description="No revenue payments have been recorded yet."
+                  />
+                </TableCell>
+              </TableRow>
+            ) : (
+              clientInvoices.map(cli => (
+                <TableRow key={cli.id}>
+                  <TableCell className="font-mono text-xs font-bold text-emerald-700">{cli.id}</TableCell>
+                  <TableCell className="font-bold text-slate-900">{cli.clientName}</TableCell>
+                  <TableCell className="font-mono text-emerald-700 font-extrabold text-base">
                     +${cli.amount.toLocaleString()}
-                  </td>
-                  <td className="font-mono text-xs text-slate-700 font-bold">{cli.paymentDate}</td>
-                  <td className="text-xs text-emerald-800 font-bold">{cli.linkedProject || 'General Client Revenue'}</td>
-                  <td>
-                    <span className="badge badge-paid flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-slate-700 font-bold">{cli.paymentDate}</TableCell>
+                  <TableCell className="text-xs text-emerald-800 font-bold">{cli.linkedProject || 'General Client Revenue'}</TableCell>
+                  <TableCell>
+                    <Badge variant="paid" dot>
                       Paid & Cleared
-                    </span>
-                  </td>
-                  <td className="text-xs text-slate-600 font-medium">{cli.notes || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-xs text-slate-600 font-medium">{cli.notes || '—'}</TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
       {/* Log Client Payment Modal */}
-      {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                <ArrowDownLeft className="w-5 h-5 text-emerald-700" />
-                Log Received Client Payment (Money In)
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Log Received Client Payment (Money In)"
+        description="Record verified incoming revenue from clients."
+        size="lg"
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Client Name"
+              type="text"
+              placeholder="e.g. Apex Capital Partners"
+              value={formData.clientName}
+              onChange={(e) => setFormData({ ...formData, clientName: e.target.value })}
+              required
+            />
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Client Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Apex Capital Partners"
-                    value={formData.clientName}
-                    onChange={(e) => setFormData({ ...formData, clientName: e.target.value })}
-                    className="input-field mt-1"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Payment Amount Received ($ USD)</label>
-                  <input
-                    type="number"
-                    placeholder="e.g. 185000"
-                    value={formData.amount}
-                    onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Date Payment Received</label>
-                  <input
-                    type="date"
-                    value={formData.paymentDate}
-                    onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })}
-                    className="input-field mt-1 font-mono"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Associated Internal Project</label>
-                  <select
-                    value={formData.linkedProject}
-                    onChange={(e) => setFormData({ ...formData, linkedProject: e.target.value })}
-                    className="input-field mt-1"
-                  >
-                    <option value="">General Client Revenue</option>
-                    {projects.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 uppercase">Transaction Description / Milestone Notes</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Phase 1 Cloud Migration Milestone Settlement Received"
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  className="input-field mt-1"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary text-xs">
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary text-xs">
-                  Record Revenue Payment
-                </button>
-              </div>
-            </form>
+            <Input
+              label="Payment Amount Received ($ USD)"
+              type="number"
+              prefix="$"
+              placeholder="e.g. 185000"
+              value={formData.amount}
+              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+              required
+            />
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input
+              label="Date Payment Received"
+              type="date"
+              value={formData.paymentDate}
+              onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })}
+              required
+            />
+
+            <Select
+              label="Associated Internal Project"
+              value={formData.linkedProject}
+              onChange={(e) => setFormData({ ...formData, linkedProject: e.target.value })}
+            >
+              <option value="">General Client Revenue</option>
+              {projects.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
+            </Select>
+          </div>
+
+          <Input
+            label="Transaction Description / Milestone Notes"
+            type="text"
+            placeholder="e.g. Phase 1 Cloud Migration Milestone Settlement Received"
+            value={formData.notes}
+            onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+          />
+
+          <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4 mt-6">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setIsModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+            >
+              Record Revenue Payment
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };
+
+export default ClientInvoicesView;
