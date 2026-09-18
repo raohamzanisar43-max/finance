@@ -6,16 +6,30 @@ under a distinct /api/ prefix, so the whole API is served from port 8000.
 """
 
 from django.contrib import admin
-from django.urls import path, include
-from django.views.generic import RedirectView
+from django.urls import path, re_path, include
+from django.http import HttpResponse
+from django.conf import settings
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.common.views import HealthCheckView
 
+
+def serve_react_app(request):
+    """Serve the compiled React SPA for any non-API and non-admin routes."""
+    index_file = settings.BASE_DIR / 'frontend_dist' / 'index.html'
+    if not index_file.exists():
+        index_file = settings.BASE_DIR.parent / 'frontend' / 'dist' / 'index.html'
+    if index_file.exists():
+        with open(index_file, 'r', encoding='utf-8') as f:
+            return HttpResponse(f.read(), content_type='text/html')
+    return HttpResponse(
+        "<h1>Finance Portal</h1><p>Frontend assets not found. Visit <a href='/api/docs/'>/api/docs/</a> for API documentation.</p>",
+        status=200
+    )
+
+
 urlpatterns = [
-    # Redirect root / to interactive API documentation
-    path('', RedirectView.as_view(url='/api/docs/', permanent=False)),
     path('admin/', admin.site.urls),
 
     # ─── Authentication ────────────────────────────────────────────────────
@@ -36,4 +50,8 @@ urlpatterns = [
     # ─── API Docs ──────────────────────────────────────────────────────────
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
+
+    # ─── Unified Single-Port Frontend (catches /, /expenses, /payroll, etc.) ──
+    re_path(r'^(?!api/|admin/|static/).*$', serve_react_app, name='react_frontend'),
 ]
+

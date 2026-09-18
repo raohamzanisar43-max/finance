@@ -3,16 +3,18 @@
  * Single Django backend on port 8000, with JWT auth + automatic token refresh.
  */
 const getApiBase = () => {
-  let raw = import.meta.env.VITE_API_BASE || 'http://localhost:8000/api';
-  raw = raw.trim();
-  if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
-    raw = `https://${raw}`;
+  if (import.meta.env.VITE_API_BASE) {
+    let raw = import.meta.env.VITE_API_BASE.trim();
+    if (!raw.startsWith('http://') && !raw.startsWith('https://') && !raw.startsWith('/')) {
+      raw = `https://${raw}`;
+    }
+    raw = raw.replace(/\/+$/, '');
+    if (!raw.endsWith('/api')) {
+      raw = `${raw}/api`;
+    }
+    return raw;
   }
-  raw = raw.replace(/\/+$/, '');
-  if (!raw.endsWith('/api')) {
-    raw = `${raw}/api`;
-  }
-  return raw;
+  return '/api';
 };
 
 const API_BASE = getApiBase();
