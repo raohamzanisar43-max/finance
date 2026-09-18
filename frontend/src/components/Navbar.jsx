@@ -1,7 +1,7 @@
 import React from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { useAuth } from '../context/AuthContext';
-import { Bell, RefreshCw, FileText, AlertCircle, CalendarDays } from 'lucide-react';
+import { Bell, RefreshCw, FileText, AlertCircle, CalendarDays, Menu } from 'lucide-react';
 
 const ROLE_BADGE = {
   admin:   { label: 'Administrator', color: 'bg-rose-50 text-rose-700 ring-rose-200',       dot: 'bg-rose-500'    },
@@ -25,7 +25,7 @@ const PAGE_TITLES = {
   'admin':           ['Admin & System Setup', 'Operations'],
 };
 
-export const Navbar = ({ activeTab, setActiveTab, onOpenAudit }) => {
+export const Navbar = ({ activeTab, setActiveTab, onOpenAudit, onToggleMobileMenu }) => {
   const { pendingApprovalsCount, overdueVendorInvoicesCount, resetData } = useFinance();
   const { user } = useAuth();
 
@@ -34,15 +34,26 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenAudit }) => {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-white/75 backdrop-blur-xl border-b border-slate-200/70 px-6 lg:px-8 h-16 flex items-center justify-between">
-      {/* Page context */}
-      <div className="min-w-0">
-        <p className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
-          <span className="font-bold text-slate-700">Novu Labs</span>
-          <span className="text-slate-300">/</span>
-          <span className="text-emerald-600">{section}</span>
-        </p>
-        <h1 className="text-base font-extrabold text-slate-900 tracking-tight truncate">{title}</h1>
+    <header className="sticky top-0 z-40 w-full bg-white/80 backdrop-blur-xl border-b border-slate-200/70 px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      {/* Left: Mobile Toggle + Page context */}
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={onToggleMobileMenu}
+          className="lg:hidden p-2 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus:outline-none ring-1 ring-slate-200/80 active:scale-95"
+          aria-label="Open navigation menu"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+
+        <div className="min-w-0">
+          <p className="text-[10px] sm:text-[11px] font-semibold text-slate-400 flex items-center gap-1.5 truncate">
+            <span className="font-bold text-slate-700">Novu Labs</span>
+            <span className="text-slate-300">/</span>
+            <span className="text-emerald-600">{section}</span>
+          </p>
+          <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">{title}</h1>
+        </div>
       </div>
 
       {/* Right section */}

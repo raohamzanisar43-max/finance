@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { FinanceProvider } from './context/FinanceContext';
 import { LoginPage } from './components/LoginPage';
@@ -21,6 +21,18 @@ import { AdminView } from './components/AdminView';
 const MainLayout = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Automatically close mobile menu when expanding to desktop viewport
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth >= 1024) {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const renderContent = () => {
     switch (activeTab) {
@@ -41,11 +53,21 @@ const MainLayout = () => {
   };
 
   return (
-    <div className="app-container">
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+    <div className="app-container relative">
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        mobileOpen={mobileMenuOpen}
+        setMobileOpen={setMobileMenuOpen}
+      />
 
       <div className="main-content">
-        <Navbar activeTab={activeTab} setActiveTab={setActiveTab} onOpenAudit={() => setIsAuditModalOpen(true)} />
+        <Navbar
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          onOpenAudit={() => setIsAuditModalOpen(true)}
+          onToggleMobileMenu={() => setMobileMenuOpen(prev => !prev)}
+        />
 
         <main className="page-wrapper">
           {renderContent()}
