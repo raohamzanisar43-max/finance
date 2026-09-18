@@ -35,3 +35,7 @@ db.sqlite3
 venv/
 env/
 .pytest_cache/
+staticfiles/
+*.log
+backend/logs/
+

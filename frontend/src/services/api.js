@@ -2,8 +2,20 @@
  * Finance Portal — API Service Layer
  * Single Django backend on port 8000, with JWT auth + automatic token refresh.
  */
+const getApiBase = () => {
+  let raw = import.meta.env.VITE_API_BASE || 'http://localhost:8000/api';
+  raw = raw.trim();
+  if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
+    raw = `https://${raw}`;
+  }
+  raw = raw.replace(/\/+$/, '');
+  if (!raw.endsWith('/api')) {
+    raw = `${raw}/api`;
+  }
+  return raw;
+};
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000/api';
+const API_BASE = getApiBase();
 
 // ─── Token Management ──────────────────────────────────────────────────────
 const getAccessToken  = () => localStorage.getItem('fp_access_token');
