@@ -17,6 +17,7 @@ import {
   Wallet
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import logoIcon from '../assets/logo-icon.png';
 
 const ROLE_LABEL = {
   admin: 'Administrator',
@@ -70,12 +71,15 @@ export const Sidebar = ({ activeTab, setActiveTab }) => {
     <aside className="w-64 shrink-0 h-screen sticky top-0 select-none flex flex-col bg-gradient-to-b from-[#062f25] via-[#05281f] to-[#031a14] text-emerald-50 border-r border-black/20">
       {/* Brand */}
       <div className="px-5 pt-5 pb-4 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/30 ring-1 ring-white/20">
-          <Wallet className="w-5 h-5 text-white" />
+        <div className="w-10 h-10 rounded-xl bg-slate-900/80 border border-blue-400/30 flex items-center justify-center p-1.5 shadow-lg shadow-blue-500/20 ring-1 ring-white/10 shrink-0">
+          <img src={logoIcon} alt="Novu Labs" className="w-full h-full object-contain filter drop-shadow" />
         </div>
-        <div className="leading-tight">
-          <p className="text-[15px] font-extrabold tracking-tight text-white">Finance Portal</p>
-          <p className="text-[11px] text-emerald-200/60 font-medium">Enterprise Suite</p>
+        <div className="leading-tight min-w-0">
+          <p className="text-[15px] font-extrabold tracking-tight text-white flex items-center gap-1.5">
+            <span>Novu</span>
+            <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">Labs</span>
+          </p>
+          <p className="text-[11px] text-emerald-200/60 font-medium">Finance Portal</p>
         </div>
       </div>
 

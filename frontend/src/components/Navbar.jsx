@@ -38,7 +38,7 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenAudit }) => {
       {/* Page context */}
       <div className="min-w-0">
         <p className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
-          <span>Finance Portal</span>
+          <span className="font-bold text-slate-700">Novu Labs</span>
           <span className="text-slate-300">/</span>
           <span className="text-emerald-600">{section}</span>
         </p>

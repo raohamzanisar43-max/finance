@@ -4,6 +4,7 @@
  */
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import logoIcon from '../assets/logo-icon.png';
 
 const DEMO_ACCOUNTS = [
   {
@@ -100,11 +101,14 @@ export const LoginPage = ({ onLogin }) => {
 
         {/* ── Header / Branding ── */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 mb-4 shadow-2xl shadow-emerald-500/30">
-            <span className="text-2xl">💼</span>
+          <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-slate-900/90 border border-blue-500/30 p-2.5 mb-4 shadow-2xl shadow-blue-500/25 backdrop-blur-xl ring-1 ring-white/10 hover:scale-105 transition-transform duration-200">
+            <img src={logoIcon} alt="Novu Labs Logo" className="w-full h-full object-contain filter drop-shadow-[0_4px_12px_rgba(37,99,235,0.4)]" />
           </div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Finance Portal</h1>
-          <p className="text-slate-400 mt-1 text-sm">Enterprise Financial Management System</p>
+          <h1 className="text-3xl font-extrabold text-white tracking-tight flex items-center justify-center gap-2">
+            <span>Novu</span>
+            <span className="bg-gradient-to-r from-blue-400 via-sky-400 to-cyan-400 bg-clip-text text-transparent">Labs</span>
+          </h1>
+          <p className="text-slate-400 mt-1 text-sm font-medium">Enterprise Financial Management Portal</p>
         </div>
 
         {/* ── Login Card ── */}
