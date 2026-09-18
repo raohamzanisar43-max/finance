@@ -7,12 +7,15 @@ under a distinct /api/ prefix, so the whole API is served from port 8000.
 
 from django.contrib import admin
 from django.urls import path, include
+from django.views.generic import RedirectView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.common.views import HealthCheckView
 
 urlpatterns = [
+    # Redirect root / to interactive API documentation
+    path('', RedirectView.as_view(url='/api/docs/', permanent=False)),
     path('admin/', admin.site.urls),
 
     # ─── Authentication ────────────────────────────────────────────────────
