@@ -3,20 +3,10 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from .models import Budget
 from .serializers import BudgetSerializer, BudgetUpdateSerializer
-
-
-def get_role(request):
-    try:
-        token = JWTAuthentication().get_validated_token(
-            JWTAuthentication().get_raw_token(JWTAuthentication().get_header(request))
-        )
-        return token.get('role', 'staff')
-    except Exception:
-        return 'staff'
+from apps.common.helpers import get_role
 
 
 class BudgetListCreateView(generics.ListCreateAPIView):
@@ -66,10 +56,3 @@ class BudgetUpdateAmountView(APIView):
         budget.amount = serializer.validated_data['amount']
         budget.save()
         return Response(BudgetSerializer(budget).data)
-
-
-class HealthCheckView(APIView):
-    permission_classes = []
-
-    def get(self, request):
-        return Response({'service': 'budgeting-service', 'status': 'healthy', 'version': '1.0.0'})

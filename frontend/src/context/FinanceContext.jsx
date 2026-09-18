@@ -1,6 +1,6 @@
 /**
  * Finance Portal — Finance Context (API-Connected)
- * Fetches all data from the real Django DRF microservices backend.
+ * Fetches all data from the Django DRF backend.
  * Falls back gracefully with error states and loading indicators.
  */
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';

@@ -37,10 +37,3 @@ class AuditLogCreateView(APIView):
             log = serializer.save()
             return Response(AuditLogSerializer(log).data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-class HealthCheckView(APIView):
-    permission_classes = []
-
-    def get(self, request):
-        return Response({'service': 'audit-service', 'status': 'healthy', 'version': '1.0.0'})

@@ -3,23 +3,13 @@ from rest_framework import generics, status, filters
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from .models import Procurement, VendorInvoice
 from .serializers import (
     ProcurementSerializer, ProcurementCreateSerializer, FulfillmentUpdateSerializer,
     VendorInvoiceSerializer, VendorInvoiceCreateSerializer,
 )
-
-
-def get_role(request):
-    try:
-        token = JWTAuthentication().get_validated_token(
-            JWTAuthentication().get_raw_token(JWTAuthentication().get_header(request))
-        )
-        return token.get('role', 'staff')
-    except Exception:
-        return 'staff'
+from apps.common.helpers import get_role
 
 
 class ProcurementListCreateView(generics.ListCreateAPIView):
@@ -137,10 +127,3 @@ class VendorInvoiceMarkPaidView(APIView):
         inv.status = 'Paid'
         inv.save()
         return Response(VendorInvoiceSerializer(inv).data)
-
-
-class HealthCheckView(APIView):
-    permission_classes = []
-
-    def get(self, request):
-        return Response({'service': 'procurement-service', 'status': 'healthy', 'version': '1.0.0'})

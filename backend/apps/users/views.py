@@ -150,17 +150,3 @@ class UserDetailView(generics.RetrieveUpdateDestroyAPIView):
     @extend_schema(summary='Delete User', tags=['User Management'])
     def delete(self, request, *args, **kwargs):
         return super().destroy(request, *args, **kwargs)
-
-
-# ─── Health Check ─────────────────────────────────────────────────────────
-class HealthCheckView(APIView):
-    """GET /api/auth/health/ — Service liveness probe"""
-    permission_classes = [permissions.AllowAny]
-
-    @extend_schema(summary='Health Check', tags=['System'])
-    def get(self, request):
-        return Response({
-            'service': 'auth-service',
-            'status': 'healthy',
-            'version': '1.0.0',
-        })

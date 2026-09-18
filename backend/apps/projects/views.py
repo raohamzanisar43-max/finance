@@ -111,10 +111,3 @@ class RevenueSummaryView(APIView):
             'total_budget':     float(total_budget),
             'active_projects':  active_projects,
         })
-
-
-class HealthCheckView(APIView):
-    permission_classes = []
-
-    def get(self, request):
-        return Response({'service': 'projects-service', 'status': 'healthy', 'version': '1.0.0'})

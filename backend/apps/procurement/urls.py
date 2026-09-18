@@ -3,8 +3,7 @@ from django.urls import path
 from .views import (
     ProcurementListCreateView, ProcurementDetailView,
     ProcurementApproveView, ProcurementUpdateFulfillmentView,
-    VendorInvoiceListCreateView, VendorInvoiceDetailView, VendorInvoiceMarkPaidView,
-    HealthCheckView,
+    VendorInvoiceListCreateView, VendorInvoiceDetailView, VendorInvoiceMarkPaidView
 )
 
 urlpatterns = [
@@ -15,5 +14,4 @@ urlpatterns = [
     path('vendor-invoices/',                     VendorInvoiceListCreateView.as_view(),     name='vendor-invoice-list'),
     path('vendor-invoices/<int:pk>/',            VendorInvoiceDetailView.as_view(),         name='vendor-invoice-detail'),
     path('vendor-invoices/<int:pk>/mark_paid/',  VendorInvoiceMarkPaidView.as_view(),       name='vendor-invoice-paid'),
-    path('health/',                              HealthCheckView.as_view(),                 name='procurement-health'),
 ]

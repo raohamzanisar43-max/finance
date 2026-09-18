@@ -3,7 +3,7 @@ from django.urls import path
 from .views import (
     ExpenseListCreateView, ExpenseDetailView, ExpenseApproveView, ExpenseRejectView,
     ReimbursementListCreateView, ReimbursementDetailView, ReimbursementApproveView, ReimbursementMarkPaidView,
-    ExpenseSummaryView, HealthCheckView,
+    ExpenseSummaryView
 )
 
 urlpatterns = [
@@ -18,6 +18,4 @@ urlpatterns = [
     path('reimbursements/<int:pk>/',   ReimbursementDetailView.as_view(),    name='reimbursement-detail'),
     path('reimbursements/<int:pk>/approve/',   ReimbursementApproveView.as_view(),   name='reimbursement-approve'),
     path('reimbursements/<int:pk>/mark_paid/', ReimbursementMarkPaidView.as_view(),  name='reimbursement-mark-paid'),
-    # Health
-    path('health/',                    HealthCheckView.as_view(),             name='expenses-health'),
 ]

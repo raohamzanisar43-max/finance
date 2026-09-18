@@ -3,7 +3,6 @@ from rest_framework import generics, status, filters
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from rest_framework_simplejwt.authentication import JWTAuthentication
 from django.utils import timezone
 from django.db.models import Sum, Count, Q
 import datetime
@@ -13,17 +12,7 @@ from .serializers import (
     ExpenseSerializer, ExpenseCreateSerializer, ExpenseApproveSerializer,
     ReimbursementSerializer, ReimbursementCreateSerializer, MarkPaidSerializer,
 )
-
-
-def get_role(request):
-    """Extract role from JWT token payload."""
-    try:
-        token = JWTAuthentication().get_validated_token(
-            JWTAuthentication().get_raw_token(JWTAuthentication().get_header(request))
-        )
-        return token.get('role', 'staff')
-    except Exception:
-        return 'staff'
+from apps.common.helpers import get_role
 
 
 # ─── Expenses ─────────────────────────────────────────────────────────────
@@ -225,11 +214,3 @@ class ExpenseSummaryView(APIView):
             'total_reimbursements': float(total_reimb),
             'pending_reimbursements': pending_reimb,
         })
-
-
-# ─── Health Check ─────────────────────────────────────────────────────────
-class HealthCheckView(APIView):
-    permission_classes = []
-
-    def get(self, request):
-        return Response({'service': 'expenses-service', 'status': 'healthy', 'version': '1.0.0'})

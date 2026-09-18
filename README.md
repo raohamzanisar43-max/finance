@@ -1,6 +1,6 @@
 # Enterprise Finance Portal
 
-A modern, full-stack enterprise finance management application built with a **React 18 + Vite** frontend and **7 decoupled Django REST Framework microservices** in the backend.
+A modern, full-stack enterprise finance management application built with a **React 18 + Vite** frontend and a **single Django REST Framework backend** serving every finance domain from one port.
 
 ---
 
@@ -12,7 +12,7 @@ finance/
 │   ├── src/
 │   │   ├── components/           # UI Views (Expenses, Payroll, Budgeting, etc.)
 │   │   ├── context/              # Global state (Auth & Finance contexts)
-│   │   ├── services/             # API client configured for microservices
+│   │   ├── services/api.js       # API client — one base URL
 │   │   ├── App.jsx
 │   │   ├── main.jsx
 │   │   └── index.css
@@ -20,16 +20,23 @@ finance/
 │   ├── package.json
 │   └── vite.config.js
 │
-├── backend/                      # Decoupled Django Microservices
-│   ├── auth/                     # Port 8000: JWT Authentication & Users
-│   ├── expenses/                 # Port 8001: Expense Claims & Reimbursements
-│   ├── procurement/              # Port 8002: Purchase Orders & Vendor Invoices
-│   ├── payroll/                  # Port 8003: Salaries & Disbursals
-│   ├── projects/                 # Port 8004: Projects & Cost Centers
-│   ├── budgeting/                # Port 8005: Department Budgets & Forecasts
-│   ├── audit/                    # Port 8006: Compliance & Activity Audit Logs
-│   ├── manage.py                 # Single unified management CLI
-│   ├── seed_data.py              # Demo database seeder
+├── backend/                      # Single Django project — port 8000
+│   ├── config/                   # Settings, root URLs, WSGI/ASGI
+│   │   ├── settings.py
+│   │   ├── urls.py
+│   │   ├── wsgi.py
+│   │   └── asgi.py
+│   ├── apps/
+│   │   ├── common/               # Shared helpers, health check, seed command
+│   │   ├── users/                # JWT authentication & user management
+│   │   ├── expenses/             # Expense claims & reimbursements
+│   │   ├── procurement/          # Purchase orders & vendor invoices
+│   │   ├── payroll/              # Salaries & disbursals
+│   │   ├── projects/             # Projects, cost centers & client invoices
+│   │   ├── budgeting/            # Department budgets & forecasts
+│   │   └── audit/                # Compliance & activity audit logs
+│   ├── manage.py                 # Standard Django CLI
+│   ├── db.sqlite3                # One database for all domains
 │   └── requirements.txt          # Python dependencies
 │
 ├── start_project.bat             # 1-Click launcher (File Explorer)
@@ -40,19 +47,22 @@ finance/
 
 ---
 
-## ⚙️ Microservices & Ports
+## ⚙️ API Endpoints
 
-Each backend microservice is fully decoupled with its own independent settings, database, and Swagger documentation:
+The entire API is served from **`http://localhost:8000`**. Each domain is a Django app mounted under its own prefix:
 
-| Service | Port | Endpoint Prefix | Swagger Docs |
-| :--- | :--- | :--- | :--- |
-| **Auth** | `8000` | `/api/auth/` | [http://localhost:8000/api/docs/](http://localhost:8000/api/docs/) |
-| **Expenses** | `8001` | `/api/expenses/` | [http://localhost:8001/api/docs/](http://localhost:8001/api/docs/) |
-| **Procurement** | `8002` | `/api/procurement/` | [http://localhost:8002/api/docs/](http://localhost:8002/api/docs/) |
-| **Payroll** | `8003` | `/api/payroll/` | [http://localhost:8003/api/docs/](http://localhost:8003/api/docs/) |
-| **Projects** | `8004` | `/api/projects/` | [http://localhost:8004/api/docs/](http://localhost:8004/api/docs/) |
-| **Budgeting** | `8005` | `/api/budgeting/` | [http://localhost:8005/api/docs/](http://localhost:8005/api/docs/) |
-| **Audit** | `8006` | `/api/audit-logs/` | [http://localhost:8006/api/docs/](http://localhost:8006/api/docs/) |
+| Domain | Endpoint Prefix |
+| :--- | :--- |
+| **Auth** | `/api/auth/` |
+| **Expenses** | `/api/expenses/` |
+| **Procurement** | `/api/procurement/` |
+| **Payroll** | `/api/payroll/` |
+| **Projects** | `/api/projects/` |
+| **Budgeting** | `/api/budgeting/` |
+| **Audit** | `/api/audit-logs/` |
+| **Health** | `/api/health/` |
+
+Interactive API documentation covering every domain: **[http://localhost:8000/api/docs/](http://localhost:8000/api/docs/)**
 
 ---
 
@@ -64,29 +74,52 @@ Each backend microservice is fully decoupled with its own independent settings, 
   ```powershell
   powershell .\start_project.ps1
   ```
-The frontend will open at **`http://localhost:3000`** and all 7 microservices will run concurrently.
+The frontend opens at **`http://localhost:3000`** and the API runs at **`http://localhost:8000`**.
+
+### 2. Manual Setup
+```bash
+cd backend
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed          # demo users + sample finance records
+python manage.py runserver     # http://localhost:8000
+```
+
+```bash
+cd frontend
+npm install
+npm run dev                    # http://localhost:3000
+```
 
 ---
 
-## 🛠️ Unified Backend CLI (`backend/manage.py`)
+## 🛠️ Backend CLI
 
-Manage individual microservices or all services at once from `backend/`:
+`backend/manage.py` is the standard Django management CLI:
 
-### Run Commands on All Services:
 ```bash
-python manage.py all runserver     # Launch all 7 microservices concurrently
-python manage.py all migrate       # Migrate all 7 databases
-python manage.py all check         # Run system checks on all 7 services
-python manage.py all seed          # Seed demo users and initial data
+python manage.py runserver          # Start the API on port 8000
+python manage.py migrate            # Apply database migrations
+python manage.py makemigrations     # Generate migrations after model changes
+python manage.py seed               # Load demo users and finance data
+python manage.py check              # Run Django system checks
+python manage.py createsuperuser    # Create an admin for /admin/
+python manage.py shell              # Interactive shell
 ```
 
-### Run Commands on Individual Services:
-```bash
-python manage.py auth runserver 8000
-python manage.py expenses migrate
-python manage.py procurement makemigrations
-python manage.py payroll shell
-```
+---
+
+## 🔧 Configuration
+
+The backend reads optional environment variables from a `.env` file in `backend/`:
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `SECRET_KEY` | dev fallback | Django secret & JWT signing key |
+| `DEBUG` | `True` | Debug mode |
+| `ALLOWED_HOSTS` | `*` | Comma-separated allowed hosts |
+
+The frontend points at `http://localhost:8000/api` by default; override with `VITE_API_BASE`.
 
 ---
 

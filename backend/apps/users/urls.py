@@ -6,8 +6,7 @@ from .views import (
     MeView,
     ChangePasswordView,
     UserListCreateView,
-    UserDetailView,
-    HealthCheckView,
+    UserDetailView
 )
 
 urlpatterns = [
@@ -17,5 +16,4 @@ urlpatterns = [
     path('change-password/', ChangePasswordView.as_view(),  name='auth-change-password'),
     path('users/',           UserListCreateView.as_view(),  name='user-list-create'),
     path('users/<int:pk>/',  UserDetailView.as_view(),      name='user-detail'),
-    path('health/',          HealthCheckView.as_view(),     name='auth-health'),
 ]

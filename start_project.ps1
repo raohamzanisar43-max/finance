@@ -8,11 +8,11 @@ Write-Host "`n=========================================" -ForegroundColor Cyan
 Write-Host "  Finance Portal - Full Stack Startup     " -ForegroundColor Cyan
 Write-Host "=========================================`n" -ForegroundColor Cyan
 
-# 1. Start Backend Microservices
-Write-Host "[1/2] Starting 7 Backend Microservices via unified manage.py..." -ForegroundColor Yellow
-$BackendCmd = "cd '$RootPath\backend'; `$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User'); python manage.py all runserver; Read-Host 'Press Enter to exit'"
+# 1. Start the Django backend (single process, port 8000)
+Write-Host "[1/2] Starting Django backend on port 8000..." -ForegroundColor Yellow
+$BackendCmd = "cd '$RootPath\backend'; `$env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User'); python manage.py migrate --no-input; python manage.py runserver 8000; Read-Host 'Press Enter to exit'"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $BackendCmd -WindowStyle Normal
-Start-Sleep -Seconds 2
+Start-Sleep -Seconds 3
 
 # 2. Start Frontend Dev Server
 Write-Host "`n[2/2] Starting Frontend (React + Vite)..." -ForegroundColor Yellow
@@ -21,6 +21,7 @@ Start-Process powershell -ArgumentList "-NoExit", "-Command", $FrontendCmd -Wind
 
 Write-Host "`n=========================================" -ForegroundColor Green
 Write-Host "  Finance Portal is running!" -ForegroundColor Green
-Write-Host "  Frontend: http://localhost:3000" -ForegroundColor Cyan
-Write-Host "  Auth API: http://localhost:8000/api/auth/" -ForegroundColor Cyan
+Write-Host "  Frontend:  http://localhost:3000" -ForegroundColor Cyan
+Write-Host "  API:       http://localhost:8000/api/" -ForegroundColor Cyan
+Write-Host "  API Docs:  http://localhost:8000/api/docs/" -ForegroundColor Cyan
 Write-Host "=========================================`n" -ForegroundColor Green
