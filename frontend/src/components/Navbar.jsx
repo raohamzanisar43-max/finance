@@ -1,110 +1,113 @@
 import React from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { useAuth } from '../context/AuthContext';
-import { Shield, Bell, Building2, RefreshCw, FileText, LogOut } from 'lucide-react';
+import { Bell, RefreshCw, FileText, AlertCircle, CalendarDays } from 'lucide-react';
 
 const ROLE_BADGE = {
-  admin:   { label: 'Administrator', color: 'bg-red-100 text-red-700 border-red-200',     dot: 'bg-red-500'   },
-  cfo:     { label: 'CFO',           color: 'bg-amber-100 text-amber-700 border-amber-200',dot: 'bg-amber-500' },
-  manager: { label: 'Manager',       color: 'bg-blue-100 text-blue-700 border-blue-200',   dot: 'bg-blue-500'  },
-  staff:   { label: 'Finance Staff', color: 'bg-emerald-100 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+  admin:   { label: 'Administrator', color: 'bg-rose-50 text-rose-700 ring-rose-200',       dot: 'bg-rose-500'    },
+  cfo:     { label: 'CFO',           color: 'bg-violet-50 text-violet-700 ring-violet-200', dot: 'bg-violet-500'  },
+  manager: { label: 'Manager',       color: 'bg-blue-50 text-blue-700 ring-blue-200',       dot: 'bg-blue-500'    },
+  staff:   { label: 'Finance Staff', color: 'bg-emerald-50 text-emerald-700 ring-emerald-200', dot: 'bg-emerald-500' },
 };
 
-export const Navbar = ({ onOpenAudit }) => {
+const PAGE_TITLES = {
+  'dashboard':       ['Executive Dashboard', 'Overview'],
+  'expenses':        ['Expense Management', 'Spend'],
+  'reimbursements':  ['Reimbursements', 'Spend'],
+  'procurement':     ['Procurement & Orders', 'Spend'],
+  'budgeting':       ['Budgeting & Control', 'Spend'],
+  'payroll':         ['Monthly Payroll', 'Spend'],
+  'vendor-invoices': ['Vendor Invoices', 'Invoicing'],
+  'client-invoices': ['Client Revenue', 'Invoicing'],
+  'projects':        ['Ongoing Projects', 'Operations'],
+  'reports':         ['Financial Reports & P&L', 'Overview'],
+  'audit':           ['Audit Trail Logs', 'Operations'],
+  'admin':           ['Admin & System Setup', 'Operations'],
+};
+
+export const Navbar = ({ activeTab, setActiveTab, onOpenAudit }) => {
   const { pendingApprovalsCount, overdueVendorInvoicesCount, resetData } = useFinance();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
 
   const badge = ROLE_BADGE[user?.role] || ROLE_BADGE.staff;
-
-  const handleLogout = async () => {
-    await logout();
-  };
+  const [title, section] = PAGE_TITLES[activeTab] || PAGE_TITLES.dashboard;
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-6 py-3 flex items-center justify-between shadow-xs">
-      {/* Brand & Context */}
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-700 via-emerald-600 to-teal-500 flex items-center justify-center shadow-md shadow-emerald-600/20">
-            <Shield className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <h1 className="text-base font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-              Finance Portal
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono font-bold">v1.0</span>
-            </h1>
-            <p className="text-[11px] text-slate-500 flex items-center gap-1.5 font-medium">
-              <Building2 className="w-3.5 h-3.5 text-emerald-600" />
-              Internal Finance Department • Enterprise System
-            </p>
-          </div>
-        </div>
+    <header className="sticky top-0 z-40 w-full bg-white/75 backdrop-blur-xl border-b border-slate-200/70 px-6 lg:px-8 h-16 flex items-center justify-between">
+      {/* Page context */}
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
+          <span>Finance Portal</span>
+          <span className="text-slate-300">/</span>
+          <span className="text-emerald-600">{section}</span>
+        </p>
+        <h1 className="text-base font-extrabold text-slate-900 tracking-tight truncate">{title}</h1>
       </div>
 
       {/* Right section */}
-      <div className="flex items-center gap-3">
-        {/* Pending Alerts Counter */}
+      <div className="flex items-center gap-2.5">
+        <div className="hidden xl:flex items-center gap-1.5 text-xs font-medium text-slate-500 pr-2">
+          <CalendarDays className="w-4 h-4 text-slate-400" />
+          {today}
+        </div>
+
         {pendingApprovalsCount > 0 && (
-          <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
-            <Bell className="w-4 h-4 text-amber-600 animate-bounce" />
-            <span>{pendingApprovalsCount} Action{pendingApprovalsCount > 1 ? 's' : ''} Pending</span>
+          <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 ring-1 ring-amber-200 text-amber-800 text-xs font-semibold">
+            <span className="relative flex w-2 h-2">
+              <span className="absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75 animate-ping" />
+              <span className="relative inline-flex w-2 h-2 rounded-full bg-amber-500" />
+            </span>
+            {pendingApprovalsCount} pending
           </div>
         )}
 
         {overdueVendorInvoicesCount > 0 && (
-          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
-            <FileText className="w-4 h-4 text-rose-600" />
-            <span>{overdueVendorInvoicesCount} Overdue Invoice{overdueVendorInvoicesCount > 1 ? 's' : ''}</span>
+          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 ring-1 ring-rose-200 text-rose-700 text-xs font-semibold">
+            <AlertCircle className="w-3.5 h-3.5" />
+            {overdueVendorInvoicesCount} overdue
           </div>
         )}
 
-        {/* Audit Log Quick Trigger */}
+        <div className="h-6 w-px bg-slate-200 mx-1 hidden sm:block" />
+
         <button
           onClick={onOpenAudit}
-          className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 hover:text-emerald-700 transition-colors border border-slate-200 shadow-xs"
+          className="relative p-2 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
           title="View Audit Trail Log"
         >
-          <FileText className="w-4 h-4" />
+          <FileText className="w-[18px] h-[18px]" />
         </button>
 
-        {/* Reset Data Button */}
+        <button
+          onClick={() => setActiveTab('expenses')}
+          className="relative p-2 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
+          title={`${pendingApprovalsCount} pending approvals`}
+        >
+          <Bell className="w-[18px] h-[18px]" />
+          {pendingApprovalsCount > 0 && (
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
+          )}
+        </button>
+
         <button
           onClick={() => {
             if (confirm('Reset system data to initial factory defaults?')) {
               resetData();
             }
           }}
-          className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-500 hover:text-rose-600 transition-colors border border-slate-200 shadow-xs"
+          className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
           title="Reset Portal Demo Data"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw className="w-[18px] h-[18px]" />
         </button>
 
-        {/* User Info + Role Badge */}
         {user && (
-          <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-            <div className="hidden sm:block text-right">
-              <p className="text-xs font-bold text-slate-800 leading-tight">{user.full_name || user.email}</p>
-              <div className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${badge.color}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
-                {badge.label}
-              </div>
-            </div>
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white text-xs font-bold shadow-sm">
-              {(user.first_name?.[0] || user.email?.[0] || '?').toUpperCase()}
-            </div>
+          <div className={`hidden sm:inline-flex items-center gap-1.5 ml-1 px-2.5 py-1 rounded-full text-[11px] font-bold ring-1 ${badge.color}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+            {badge.label}
           </div>
         )}
-
-        {/* Logout Button */}
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-red-600 text-white text-xs font-semibold transition-all duration-200 shadow-xs"
-          title="Sign Out"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Sign Out</span>
-        </button>
       </div>
     </header>
   );

@@ -45,7 +45,7 @@ const MainLayout = () => {
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
 
       <div className="main-content">
-        <Navbar onOpenAudit={() => setIsAuditModalOpen(true)} />
+        <Navbar activeTab={activeTab} setActiveTab={setActiveTab} onOpenAudit={() => setIsAuditModalOpen(true)} />
 
         <main className="page-wrapper">
           {renderContent()}
@@ -55,12 +55,12 @@ const MainLayout = () => {
       {/* Audit Quick Modal */}
       {isAuditModalOpen && (
         <div className="modal-overlay" onClick={() => setIsAuditModalOpen(false)}>
-          <div className="modal-content max-w-4xl p-6" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
-              <h3 className="text-lg font-bold text-white">System Audit Log Overview</h3>
+          <div className="modal-content p-6" style={{ maxWidth: '56rem' }} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
+              <h3 className="text-lg font-extrabold text-slate-900">System Audit Log Overview</h3>
               <button
                 onClick={() => setIsAuditModalOpen(false)}
-                className="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white"
+                className="btn btn-secondary text-xs py-1.5"
               >
                 Close
               </button>
@@ -79,12 +79,13 @@ const AppContent = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+      <div className="min-h-screen bg-gradient-to-b from-[#062f25] to-[#031a14] flex items-center justify-center">
         <div className="text-center">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 mb-4 animate-pulse">
-            <span className="text-2xl">💼</span>
+          <div className="relative inline-flex items-center justify-center w-16 h-16 mb-5">
+            <span className="absolute inset-0 rounded-2xl bg-emerald-400/30 animate-ping" />
+            <span className="relative inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 shadow-lg shadow-emerald-500/40 text-2xl">💼</span>
           </div>
-          <p className="text-slate-400 text-sm mt-2 animate-pulse">Loading Finance Portal...</p>
+          <p className="text-emerald-100/70 text-sm font-medium tracking-wide">Loading Finance Portal…</p>
         </div>
       </div>
     );

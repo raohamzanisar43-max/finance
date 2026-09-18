@@ -17,7 +17,7 @@ const FinanceContext = createContext(null);
 
 // Static reference data (not stored in backend — just config)
 const DEPARTMENTS = ['Engineering', 'Product', 'Marketing', 'Sales', 'Operations', 'HR', 'Finance'];
-const LOCATIONS   = ['San Francisco (HQ)', 'London', 'Tokyo', 'New York', 'Singapore'];
+const LOCATIONS   = [ 'Islamabad'];
 const CATEGORIES  = [
   'Software Licenses', 'Hardware & Equipment', 'Travel & Lodging',
   'Office Supplies', 'Client Entertainment', 'Events & Conferences',

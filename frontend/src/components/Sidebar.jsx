@@ -13,87 +13,135 @@ import {
   TrendingUp,
   History,
   Settings,
-  AlertCircle,
-  LogOut
+  LogOut,
+  Wallet
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
+const ROLE_LABEL = {
+  admin: 'Administrator',
+  cfo: 'CFO',
+  manager: 'Manager',
+  staff: 'Finance Staff',
+};
+
 export const Sidebar = ({ activeTab, setActiveTab }) => {
   const { pendingApprovalsCount, overdueVendorInvoicesCount, userRole } = useFinance();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
 
-  const menuItems = [
-    { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard, badge: null },
-    { id: 'expenses', label: 'Expense Management', icon: Receipt, badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : null },
-    { id: 'reimbursements', label: 'Reimbursements', icon: RotateCcw, badge: null },
-    { id: 'procurement', label: 'Procurement & Orders', icon: ShoppingCart, badge: null },
-    { id: 'budgeting', label: 'Budgeting & Control', icon: PieChart, badge: null },
-    { id: 'payroll', label: 'Monthly Payroll', icon: Users, badge: null },
-    { id: 'vendor-invoices', label: 'Vendor Invoices (Out)', icon: FileSpreadsheet, badge: overdueVendorInvoicesCount > 0 ? overdueVendorInvoicesCount : null, badgeColor: 'bg-rose-500' },
-    { id: 'client-invoices', label: 'Client Revenue (In)', icon: ArrowDownLeft, badge: null },
-    { id: 'projects', label: 'Ongoing Projects', icon: FolderGit2, badge: null },
-    { id: 'reports', label: 'Financial Reports & P&L', icon: TrendingUp, badge: null },
-    { id: 'audit', label: 'Audit Trail Logs', icon: History, badge: null },
-    { id: 'admin', label: 'Admin & System Setup', icon: Settings, badge: null, roleRequired: 'admin' },
+  const menuGroups = [
+    {
+      title: 'Overview',
+      items: [
+        { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
+        { id: 'reports', label: 'Financial Reports & P&L', icon: TrendingUp },
+      ],
+    },
+    {
+      title: 'Spend',
+      items: [
+        { id: 'expenses', label: 'Expense Management', icon: Receipt, badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : null },
+        { id: 'reimbursements', label: 'Reimbursements', icon: RotateCcw },
+        { id: 'procurement', label: 'Procurement & Orders', icon: ShoppingCart },
+        { id: 'budgeting', label: 'Budgeting & Control', icon: PieChart },
+        { id: 'payroll', label: 'Monthly Payroll', icon: Users },
+      ],
+    },
+    {
+      title: 'Invoicing',
+      items: [
+        { id: 'vendor-invoices', label: 'Vendor Invoices (Out)', icon: FileSpreadsheet, badge: overdueVendorInvoicesCount > 0 ? overdueVendorInvoicesCount : null, badgeColor: 'bg-rose-500' },
+        { id: 'client-invoices', label: 'Client Revenue (In)', icon: ArrowDownLeft },
+      ],
+    },
+    {
+      title: 'Operations',
+      items: [
+        { id: 'projects', label: 'Ongoing Projects', icon: FolderGit2 },
+        { id: 'audit', label: 'Audit Trail Logs', icon: History },
+        { id: 'admin', label: 'Admin & System Setup', icon: Settings, roleRequired: 'admin' },
+      ],
+    },
   ];
 
-  return (
-    <aside className="w-64 bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 h-screen sticky top-0 select-none shadow-sm">
-      <div className="p-4 space-y-1 overflow-y-auto">
-        <p className="px-3 text-[10px] font-extrabold text-emerald-800/60 uppercase tracking-wider mb-3">Navigation Menu</p>
-        
-        {menuItems.map((item) => {
-          if (item.roleRequired && userRole !== item.roleRequired) return null;
+  const initial = (user?.first_name?.[0] || user?.email?.[0] || '?').toUpperCase();
 
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          
+  return (
+    <aside className="w-64 shrink-0 h-screen sticky top-0 select-none flex flex-col bg-gradient-to-b from-[#062f25] via-[#05281f] to-[#031a14] text-emerald-50 border-r border-black/20">
+      {/* Brand */}
+      <div className="px-5 pt-5 pb-4 flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/30 ring-1 ring-white/20">
+          <Wallet className="w-5 h-5 text-white" />
+        </div>
+        <div className="leading-tight">
+          <p className="text-[15px] font-extrabold tracking-tight text-white">Finance Portal</p>
+          <p className="text-[11px] text-emerald-200/60 font-medium">Enterprise Suite</p>
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <nav className="sidebar-scroll flex-1 overflow-y-auto px-3 py-2 space-y-5">
+        {menuGroups.map((group) => {
+          const visible = group.items.filter(item => !item.roleRequired || userRole === item.roleRequired);
+          if (visible.length === 0) return null;
+
           return (
-            <button
-              key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                isActive
-                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20 font-bold'
-                  : 'bg-transparent text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/80'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-500'}`} />
-                <span className="truncate">{item.label}</span>
+            <div key={group.title}>
+              <p className="px-3 mb-1.5 text-[10px] font-bold text-emerald-200/40 uppercase tracking-[0.14em]">{group.title}</p>
+              <div className="space-y-0.5">
+                {visible.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => setActiveTab(item.id)}
+                      className={`group relative w-full flex items-center justify-between px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-150 ${
+                        isActive
+                          ? 'bg-white/10 text-white shadow-inner'
+                          : 'text-emerald-100/70 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      {isActive && (
+                        <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.8)]" />
+                      )}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Icon className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-emerald-300' : 'text-emerald-200/50 group-hover:text-emerald-200'}`} />
+                        <span className="truncate">{item.label}</span>
+                      </div>
+
+                      {item.badge && (
+                        <span className={`text-[10px] font-bold min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-white shrink-0 ${item.badgeColor || 'bg-amber-500'}`}>
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-              
-              {item.badge && (
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full text-white shrink-0 ${item.badgeColor || 'bg-emerald-700'}`}>
-                  {item.badge}
-                </span>
-              )}
-            </button>
+            </div>
           );
         })}
-      </div>
+      </nav>
 
-      {/* Sign Out Button */}
-      <div className="px-3 pb-2">
-        <button
-          onClick={() => logout()}
-          className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-600 hover:text-white hover:bg-rose-600 transition-all duration-150 border border-rose-200/60 hover:border-rose-600 shadow-xs"
-        >
-          <LogOut className="w-4 h-4 shrink-0" />
-          <span>Sign Out</span>
-        </button>
-      </div>
-
-      {/* Role Notice Footer */}
-      <div className="p-4 border-t border-slate-100 bg-slate-50/80">
-        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50/60 border border-emerald-100">
-          <AlertCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-[11px] font-bold text-emerald-900">Internal Access Only</p>
-            <p className="text-[10px] text-slate-600 leading-tight mt-0.5">
-              Employee submissions processed manually by Finance staff.
-            </p>
+      {/* User card + sign out */}
+      <div className="p-3 border-t border-white/10">
+        <div className="flex items-center gap-3 p-2.5 rounded-xl bg-white/5 ring-1 ring-white/10">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-300 to-teal-500 flex items-center justify-center text-[#052e22] text-sm font-extrabold shrink-0">
+            {initial}
           </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold text-white truncate">{user?.full_name || user?.email || 'User'}</p>
+            <p className="text-[10px] text-emerald-200/60 font-medium">{ROLE_LABEL[user?.role] || 'Finance Staff'}</p>
+          </div>
+          <button
+            onClick={() => logout()}
+            className="p-2 rounded-lg text-emerald-100/60 hover:text-white hover:bg-rose-500/80 transition-colors"
+            title="Sign Out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </aside>
