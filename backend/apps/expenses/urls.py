@@ -2,7 +2,7 @@
 from django.urls import path
 from .views import (
     ExpenseListCreateView, ExpenseDetailView, ExpenseApproveView, ExpenseRejectView,
-    ReimbursementListCreateView, ReimbursementDetailView, ReimbursementApproveView, ReimbursementMarkPaidView,
+    ReimbursementListCreateView, ReimbursementDetailView, ReimbursementApproveView, ReimbursementRejectView, ReimbursementMarkPaidView,
     ExpenseSummaryView
 )
 
@@ -17,5 +17,6 @@ urlpatterns = [
     path('reimbursements/',            ReimbursementListCreateView.as_view(), name='reimbursement-list'),
     path('reimbursements/<int:pk>/',   ReimbursementDetailView.as_view(),    name='reimbursement-detail'),
     path('reimbursements/<int:pk>/approve/',   ReimbursementApproveView.as_view(),   name='reimbursement-approve'),
+    path('reimbursements/<int:pk>/reject/',    ReimbursementRejectView.as_view(),    name='reimbursement-reject'),
     path('reimbursements/<int:pk>/mark_paid/', ReimbursementMarkPaidView.as_view(),  name='reimbursement-mark-paid'),
 ]

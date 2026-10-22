@@ -25,6 +25,7 @@ export const Select = forwardRef(
             className="block text-xs font-semibold text-slate-700 tracking-wide"
           >
             {label}
+            {props.required && <span className="text-rose-500" aria-hidden="true"> *</span>}
           </label>
         )}
         <div className="relative flex items-center">

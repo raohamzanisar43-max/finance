@@ -16,9 +16,11 @@ import { ProjectsView } from './components/ProjectsView';
 import { ReportsView } from './components/ReportsView';
 import { AuditTrailView } from './components/AuditTrailView';
 import { AdminView } from './components/AdminView';
+import { ToastHost } from './components/ToastHost';
 
 // ─── Authenticated Main Layout ─────────────────────────────────────────────
 const MainLayout = () => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -46,8 +48,8 @@ const MainLayout = () => {
       case 'client-invoices': return <ClientInvoicesView />;
       case 'projects':        return <ProjectsView />;
       case 'reports':         return <ReportsView />;
-      case 'audit':           return <AuditTrailView />;
-      case 'admin':           return <AdminView />;
+      case 'audit':           return ['manager', 'cfo', 'admin'].includes(user?.role) ? <AuditTrailView /> : <DashboardView setActiveTab={setActiveTab} />;
+      case 'admin':           return user?.role === 'admin' ? <AdminView /> : <DashboardView setActiveTab={setActiveTab} />;
       default:                return <DashboardView setActiveTab={setActiveTab} />;
     }
   };
@@ -73,6 +75,8 @@ const MainLayout = () => {
           {renderContent()}
         </main>
       </div>
+
+      <ToastHost />
 
       {/* Audit Quick Modal */}
       {isAuditModalOpen && (

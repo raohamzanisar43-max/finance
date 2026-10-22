@@ -1,5 +1,11 @@
 """Finance Portal — Payroll Service Models"""
+from decimal import Decimal
+
 from django.db import models
+
+from apps.common.helpers import next_ref_id
+
+TAX_RATE = Decimal('0.20')
 
 
 class PayrollEntry(models.Model):
@@ -26,10 +32,9 @@ class PayrollEntry(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
-            count = PayrollEntry.objects.count() + 4001
-            self.ref_id = f'PAY-{count}'
-        # Auto-calculate net salary (simplified 20% tax)
-        if not self.net_salary:
-            self.tax_deducted = self.gross_salary * 0.20
-            self.net_salary   = self.gross_salary - self.tax_deducted
+            self.ref_id = next_ref_id(PayrollEntry, 'PAY', 4001, 0)
+        # Net pay is always derived from gross (simplified flat 20% tax), so an
+        # edited gross salary can never leave stale tax/net figures behind.
+        self.tax_deducted = (Decimal(self.gross_salary) * TAX_RATE).quantize(Decimal('0.01'))
+        self.net_salary   = Decimal(self.gross_salary) - self.tax_deducted
         super().save(*args, **kwargs)

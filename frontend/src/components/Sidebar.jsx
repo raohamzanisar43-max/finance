@@ -27,8 +27,9 @@ const ROLE_LABEL = {
 };
 
 export const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen }) => {
-  const { pendingApprovalsCount, overdueVendorInvoicesCount, userRole } = useFinance();
+  const { pendingApprovalsCount, overdueVendorInvoicesCount } = useFinance();
   const { user, logout } = useAuth();
+  const userRole = user?.role;
 
   const handleSelectTab = (id) => {
     setActiveTab(id);
@@ -64,8 +65,8 @@ export const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen }) 
       title: 'Operations',
       items: [
         { id: 'projects', label: 'Ongoing Projects', icon: FolderGit2 },
-        { id: 'audit', label: 'Audit Trail Logs', icon: History },
-        { id: 'admin', label: 'Admin & System Setup', icon: Settings, roleRequired: 'admin' },
+        { id: 'audit', label: 'Audit Trail Logs', icon: History, roles: ['manager', 'cfo', 'admin'] },
+        { id: 'admin', label: 'Admin & System Setup', icon: Settings, roles: ['admin'] },
       ],
     },
   ];
@@ -117,7 +118,7 @@ export const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen }) 
         {/* Navigation */}
         <nav className="sidebar-scroll flex-1 overflow-y-auto px-3 py-2 space-y-5">
           {menuGroups.map((group) => {
-            const visible = group.items.filter(item => !item.roleRequired || userRole === item.roleRequired);
+            const visible = group.items.filter(item => !item.roles || item.roles.includes(userRole));
             if (visible.length === 0) return null;
 
             return (

@@ -75,17 +75,19 @@ export const ExpensesView = () => {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.description || !formData.amount) {
       alert('Please fill in expense description and amount.');
       return;
     }
-    addExpense({
+    // Keep the form open (and the data typed in) if the server rejects it.
+    const saved = await addExpense({
       ...formData,
       amount: Number(formData.amount),
-      receipt: formData.receipt || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="%23ecfdf5"/><text x="20" y="100" fill="%23047857" font-size="14" font-weight="bold">Verified Receipt Proof</text></svg>'
+      receipt: formData.receipt || ''
     });
+    if (!saved) return;
     setIsModalOpen(false);
     setFormData({
       category: categories[0],
@@ -272,12 +274,12 @@ export const ExpensesView = () => {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1.5">
-                      {exp.status === 'Pending' && (userRole === 'cfo' || userRole === 'manager') && (
+                      {exp.status === 'Pending' && ['manager', 'cfo', 'admin'].includes(userRole) && (
                         <>
                           <Button
                             size="xs"
                             variant="primary"
-                            onClick={() => approveExpense(exp.id, userRole)}
+                            onClick={() => approveExpense(exp.id)}
                             title="Approve Expense"
                           >
                             Approve
@@ -285,7 +287,7 @@ export const ExpensesView = () => {
                           <Button
                             size="xs"
                             variant="danger"
-                            onClick={() => rejectExpense(exp.id, userRole)}
+                            onClick={() => rejectExpense(exp.id)}
                             title="Reject Expense"
                           >
                             Reject
@@ -316,6 +318,7 @@ export const ExpensesView = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
               label="Category"
+              required
               value={formData.category}
               onChange={(e) => setFormData({ ...formData, category: e.target.value })}
             >
@@ -345,6 +348,7 @@ export const ExpensesView = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Select
               label="Department"
+              required
               value={formData.department}
               onChange={(e) => setFormData({ ...formData, department: e.target.value })}
             >
@@ -353,6 +357,7 @@ export const ExpensesView = () => {
 
             <Select
               label="Location"
+              required
               value={formData.location}
               onChange={(e) => setFormData({ ...formData, location: e.target.value })}
             >

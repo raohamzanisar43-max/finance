@@ -80,16 +80,18 @@ export const ProjectsView = () => {
     return matchesStatus && matchesSearch;
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.targetBudget) {
       alert('Please fill in project name and target budget.');
       return;
     }
-    addProject({
+    // Keep the form open (and the data typed in) if the server rejects it.
+    const saved = await addProject({
       ...formData,
       targetBudget: Number(formData.targetBudget)
     });
+    if (!saved) return;
     setIsModalOpen(false);
     setFormData({
       name: '',
@@ -238,15 +240,17 @@ export const ProjectsView = () => {
                     {p.status}
                   </span>
 
-                  {userRole === 'cfo' && (
+                  {['cfo', 'admin'].includes(userRole) && (
                     <select
                       value={p.status}
                       onChange={(e) => updateProjectStatus(p.id, e.target.value)}
                       className="text-[10px] font-bold px-2 py-1 rounded bg-slate-100 border border-slate-300 text-slate-800 cursor-pointer"
                     >
+                      <option value="Planning">Planning</option>
                       <option value="Ongoing">Ongoing</option>
                       <option value="Completed">Completed</option>
                       <option value="On Hold">On Hold</option>
+                      <option value="Cancelled">Cancelled</option>
                     </select>
                   )}
                 </div>
@@ -318,7 +322,7 @@ export const ProjectsView = () => {
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 uppercase">Project Name</label>
+                <label className="text-xs font-bold text-slate-700 uppercase">Project Name<span className="text-rose-500"> *</span></label>
                 <input
                   type="text"
                   placeholder="e.g. GRC Platform Module Expansion"
@@ -330,8 +334,9 @@ export const ProjectsView = () => {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 uppercase">Description / Scope</label>
+                <label className="text-xs font-bold text-slate-700 uppercase">Description / Scope<span className="text-rose-500"> *</span></label>
                 <input
+                  required
                   type="text"
                   placeholder="e.g. Corporate Governance, Risk & Compliance Platform Integration"
                   value={formData.description}
@@ -342,8 +347,9 @@ export const ProjectsView = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Department</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Department<span className="text-rose-500"> *</span></label>
                   <select
+                    required
                     value={formData.department}
                     onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                     className="input-field mt-1"
@@ -353,8 +359,9 @@ export const ProjectsView = () => {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Location Branch</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Location Branch<span className="text-rose-500"> *</span></label>
                   <select
+                    required
                     value={formData.location}
                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                     className="input-field mt-1"
@@ -366,9 +373,11 @@ export const ProjectsView = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Target Cost Budget ($ USD)</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Target Cost Budget ($ USD)<span className="text-rose-500"> *</span></label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     placeholder="e.g. 150000"
                     value={formData.targetBudget}
                     onChange={(e) => setFormData({ ...formData, targetBudget: e.target.value })}
@@ -378,8 +387,9 @@ export const ProjectsView = () => {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Start Date</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Start Date<span className="text-rose-500"> *</span></label>
                   <input
+                    required
                     type="date"
                     value={formData.startDate}
                     onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}

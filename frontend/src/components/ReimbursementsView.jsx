@@ -36,6 +36,7 @@ export const ReimbursementsView = () => {
     userRole,
     addReimbursement,
     approveReimbursement,
+    rejectReimbursement,
     markReimbursementPaid
   } = useFinance();
 
@@ -64,17 +65,19 @@ export const ReimbursementsView = () => {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.employeeName || !formData.amount || !formData.reason) {
       alert('Please fill in employee name, claim amount, and reason.');
       return;
     }
-    addReimbursement({
+    // Keep the form open (and the data typed in) if the server rejects it.
+    const saved = await addReimbursement({
       ...formData,
       amount: Number(formData.amount),
-      receipt: formData.receipt || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="%23ecfdf5"/><text x="20" y="100" fill="%23047857" font-size="14" font-weight="bold">Verified Claim Receipt</text></svg>'
+      receipt: formData.receipt || ''
     });
+    if (!saved) return;
     setIsModalOpen(false);
     setFormData({
       employeeName: '',
@@ -181,17 +184,26 @@ export const ReimbursementsView = () => {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      {rmb.status === 'Pending' && userRole === 'cfo' && (
-                        <Button
-                          size="xs"
-                          variant="primary"
-                          onClick={() => approveReimbursement(rmb.id)}
-                        >
-                          CFO Approve
-                        </Button>
+                      {rmb.status === 'Pending' && ['cfo', 'admin'].includes(userRole) && (
+                        <>
+                          <Button
+                            size="xs"
+                            variant="primary"
+                            onClick={() => approveReimbursement(rmb.id)}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="danger"
+                            onClick={() => rejectReimbursement(rmb.id)}
+                          >
+                            Reject
+                          </Button>
+                        </>
                       )}
 
-                      {rmb.status === 'Approved' && (
+                      {rmb.status === 'Approved' && ['cfo', 'admin'].includes(userRole) && (
                         <Button
                           size="xs"
                           variant="success"
@@ -251,6 +263,7 @@ export const ReimbursementsView = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
               label="Department"
+              required
               value={formData.department}
               onChange={(e) => setFormData({ ...formData, department: e.target.value })}
             >
@@ -259,6 +272,7 @@ export const ReimbursementsView = () => {
 
             <Select
               label="Location"
+              required
               value={formData.location}
               onChange={(e) => setFormData({ ...formData, location: e.target.value })}
             >
@@ -329,6 +343,7 @@ export const ReimbursementsView = () => {
       >
         <Input
           label="Payment Date"
+          required
           type="date"
           value={paidDateInput}
           onChange={(e) => setPaidDateInput(e.target.value)}

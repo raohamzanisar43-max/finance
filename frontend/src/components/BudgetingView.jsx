@@ -9,6 +9,8 @@ import {
   MapPin,
   ShieldAlert,
   Info,
+  FolderGit2,
+  Plus,
   X
 } from 'lucide-react';
 
@@ -18,14 +20,36 @@ export const BudgetingView = () => {
     expenses,
     procurement,
     payroll,
+    projects,
+    departments,
+    locations,
     userRole,
-    setBudgetAmount
+    setBudgetAmount,
+    addBudget
   } = useFinance();
 
   const [activeTab, setActiveTab] = useState('department');
   const [editingBudget, setEditingBudget] = useState(null);
   const [newBudgetAmount, setNewBudgetAmount] = useState('');
   const [showTaxStub, setShowTaxStub] = useState(false);
+  const [isNewOpen, setIsNewOpen] = useState(false);
+  const [newBudget, setNewBudget] = useState({ type: 'department', name: '', amount: '' });
+  const canManage = ['cfo', 'admin'].includes(userRole);
+
+  const nameOptions = {
+    department: departments,
+    location: locations,
+    project: projects.map(p => p.name),
+  };
+
+  const submitNewBudget = async (e) => {
+    e.preventDefault();
+    const saved = await addBudget({ ...newBudget, amount: Number(newBudget.amount) });
+    if (!saved) return;
+    setActiveTab(newBudget.type);
+    setIsNewOpen(false);
+    setNewBudget({ type: newBudget.type, name: '', amount: '' });
+  };
 
   const calculateSpend = (type, name) => {
     let exp = 0;
@@ -36,6 +60,9 @@ export const BudgetingView = () => {
       exp = expenses.filter(e => e.department === name && e.status === 'Approved').reduce((a, b) => a + Number(b.amount || 0), 0);
       prc = procurement.filter(p => p.department === name && p.cfoApproval === 'Approved').reduce((a, b) => a + Number(b.estimatedCost || 0), 0);
       pay = payroll.filter(p => p.department === name).reduce((a, b) => a + Number(b.grossSalary || 0), 0);
+    } else if (type === 'project') {
+      exp = expenses.filter(e => e.project === name && e.status === 'Approved').reduce((a, b) => a + Number(b.amount || 0), 0);
+      prc = procurement.filter(p => p.project === name && p.cfoApproval === 'Approved').reduce((a, b) => a + Number(b.estimatedCost || 0), 0);
     } else if (type === 'location') {
       exp = expenses.filter(e => e.location === name && e.status === 'Approved').reduce((a, b) => a + Number(b.amount || 0), 0);
       prc = procurement.filter(p => p.location === name && p.cfoApproval === 'Approved').reduce((a, b) => a + Number(b.estimatedCost || 0), 0);
@@ -62,13 +89,27 @@ export const BudgetingView = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowTaxStub(true)}
-          className="btn btn-secondary text-xs shadow-xs"
-        >
-          <Info className="w-4 h-4 text-emerald-700" />
-          Extensibility Architecture (Tax Rules Engine)
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canManage && (
+            <button
+              onClick={() => {
+                setNewBudget({ type: activeTab, name: '', amount: '' });
+                setIsNewOpen(true);
+              }}
+              className="btn btn-primary text-xs shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              New Budget
+            </button>
+          )}
+          <button
+            onClick={() => setShowTaxStub(true)}
+            className="btn btn-secondary text-xs shadow-xs"
+          >
+            <Info className="w-4 h-4 text-emerald-700" />
+            Extensibility Architecture (Tax Rules Engine)
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -93,7 +134,84 @@ export const BudgetingView = () => {
         >
           Location Budgets
         </button>
+        <button
+          onClick={() => setActiveTab('project')}
+          className={`px-4 py-2 rounded-lg text-xs font-extrabold transition-all ${
+            activeTab === 'project'
+              ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
+              : 'text-slate-600 hover:text-slate-900 bg-white border border-slate-200'
+          }`}
+        >
+          Project Budgets
+        </button>
       </div>
+
+      {filteredBudgets.length === 0 && (
+        <div className="glass-card p-10 text-center text-sm text-slate-500 font-medium">
+          No {activeTab} budgets yet.{canManage ? ' Use "New Budget" to add one.' : ''}
+        </div>
+      )}
+
+      {/* New Budget Modal */}
+      {isNewOpen && (
+        <div className="modal-overlay" onClick={() => setIsNewOpen(false)}>
+          <form
+            onSubmit={submitNewBudget}
+            className="modal-content p-6 space-y-4"
+            style={{ maxWidth: '28rem' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 className="text-lg font-extrabold text-slate-900">Create Budget</h3>
+              <button type="button" onClick={() => setIsNewOpen(false)} aria-label="Close" className="p-1 text-slate-500 hover:text-slate-900">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase">Budget Type<span className="text-rose-500"> *</span></label>
+              <select
+                required
+                value={newBudget.type}
+                onChange={(e) => setNewBudget({ type: e.target.value, name: '', amount: newBudget.amount })}
+                className="input-field mt-1"
+              >
+                <option value="department">Department</option>
+                <option value="location">Location</option>
+                <option value="project">Project</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase">Name<span className="text-rose-500"> *</span></label>
+              <select
+                required
+                value={newBudget.name}
+                onChange={(e) => setNewBudget({ ...newBudget, name: e.target.value })}
+                className="input-field mt-1"
+              >
+                <option value="">Select…</option>
+                {nameOptions[newBudget.type].map(n => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 uppercase">Budget Limit ($ USD)<span className="text-rose-500"> *</span></label>
+              <input
+                type="number"
+                required
+                min="0"
+                step="any"
+                value={newBudget.amount}
+                onChange={(e) => setNewBudget({ ...newBudget, amount: e.target.value })}
+                className="input-field mt-1 amount-mono"
+                placeholder="e.g. 100000"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
+              <button type="button" onClick={() => setIsNewOpen(false)} className="btn btn-secondary text-xs">Cancel</button>
+              <button type="submit" className="btn btn-primary text-xs">Create Budget</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Budget Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -107,13 +225,13 @@ export const BudgetingView = () => {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                    {b.type === 'department' ? <Building2 className="w-4 h-4 text-emerald-700" /> : <MapPin className="w-4 h-4 text-emerald-700" />}
+                    {b.type === 'department' ? <Building2 className="w-4 h-4 text-emerald-700" /> : b.type === 'project' ? <FolderGit2 className="w-4 h-4 text-emerald-700" /> : <MapPin className="w-4 h-4 text-emerald-700" />}
                     {b.name}
                   </h3>
                   <p className="text-xs text-slate-500 font-medium">Budget ID: {b.id}</p>
                 </div>
 
-                {userRole === 'cfo' && (
+                {['cfo', 'admin'].includes(userRole) && (
                   <button
                     onClick={() => {
                       setEditingBudget(b);
@@ -197,9 +315,9 @@ export const BudgetingView = () => {
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  setBudgetAmount(editingBudget.id, newBudgetAmount);
-                  setEditingBudget(null);
+                onClick={async () => {
+                  const saved = await setBudgetAmount(editingBudget.id, newBudgetAmount);
+                  if (saved) setEditingBudget(null);
                 }}
                 className="btn btn-primary text-xs"
               >

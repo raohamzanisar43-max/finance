@@ -10,7 +10,8 @@ export const AuditTrailView = () => {
   const filteredLogs = auditLogs.filter(log => {
     const matchesSearch = log.detail.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           log.action.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          log.id.toLowerCase().includes(searchQuery.toLowerCase());
+                          log.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                          log.user.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesRole = roleFilter === 'All' || log.role.toLowerCase() === roleFilter.toLowerCase();
     return matchesSearch && matchesRole;
   });

@@ -1,18 +1,28 @@
-"""Finance Portal — Expenses Service Views"""
+"""Finance Portal — Expenses Views"""
+import datetime
+
 from rest_framework import generics, status, filters
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from django.utils import timezone
-from django.db.models import Sum, Count, Q
-import datetime
+from django.db.models import Sum
 
 from .models import Expense, Reimbursement
 from .serializers import (
-    ExpenseSerializer, ExpenseCreateSerializer, ExpenseApproveSerializer,
+    ExpenseSerializer, ExpenseCreateSerializer,
     ReimbursementSerializer, ReimbursementCreateSerializer, MarkPaidSerializer,
 )
+from apps.audit.helpers import log_action
 from apps.common.helpers import get_role
+from apps.users.permissions import WriteRoles
+
+
+def _not_found(label='Not found.'):
+    return Response({'detail': label}, status=status.HTTP_404_NOT_FOUND)
+
+
+def _conflict(detail):
+    return Response({'detail': detail}, status=status.HTTP_409_CONFLICT)
 
 
 # ─── Expenses ─────────────────────────────────────────────────────────────
@@ -29,72 +39,76 @@ class ExpenseListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         qs = Expense.objects.all()
-        # Filter params
-        status_param = self.request.query_params.get('status')
-        department   = self.request.query_params.get('department')
-        category     = self.request.query_params.get('category')
-        if status_param:
-            qs = qs.filter(status=status_param)
-        if department:
-            qs = qs.filter(department=department)
-        if category:
-            qs = qs.filter(category=category)
+        params = self.request.query_params
+        if params.get('status'):
+            qs = qs.filter(status=params['status'])
+        if params.get('department'):
+            qs = qs.filter(department=params['department'])
+        if params.get('category'):
+            qs = qs.filter(category=params['category'])
         return qs
 
     def get_serializer_class(self):
         return ExpenseCreateSerializer if self.request.method == 'POST' else ExpenseSerializer
 
     def perform_create(self, serializer):
-        role = get_role(self.request)
-        user_email = getattr(self.request.user, 'email', 'unknown')
-        serializer.save(created_by=user_email, created_by_role=role)
+        expense = serializer.save(
+            created_by=self.request.user.email,
+            created_by_role=get_role(self.request),
+        )
+        log_action(self.request, 'Created Expense',
+                   f'Logged expense {expense.ref_id} for {expense.category} (${expense.amount:,.2f})')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
-        # Return full detail
-        instance = Expense.objects.get(ref_id=serializer.instance.ref_id)
-        return Response(ExpenseSerializer(instance).data, status=status.HTTP_201_CREATED)
+        return Response(ExpenseSerializer(serializer.instance).data, status=status.HTTP_201_CREATED)
 
 
 class ExpenseDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PATCH/DELETE /api/expenses/{id}/"""
+    """GET/PATCH/DELETE /api/expenses/{id}/ — owners may edit only while Pending."""
     queryset           = Expense.objects.all()
-    permission_classes = [IsAuthenticated]
+    permission_classes = [WriteRoles]
     serializer_class   = ExpenseSerializer
+
+    @staticmethod
+    def owner_editable(expense):
+        return expense.status == 'Pending'
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return ExpenseCreateSerializer
         return ExpenseSerializer
 
+    def perform_destroy(self, instance):
+        log_action(self.request, 'Deleted Expense', f'Deleted expense {instance.ref_id}')
+        instance.delete()
+
 
 class ExpenseApproveView(APIView):
-    """POST /api/expenses/{id}/approve/"""
+    """POST /api/expenses/{id}/approve/ — a manager signs off; CFO/Admin sign off finally."""
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
         try:
             expense = Expense.objects.get(pk=pk)
         except Expense.DoesNotExist:
-            return Response({'detail': 'Expense not found.'}, status=status.HTTP_404_NOT_FOUND)
+            return _not_found('Expense not found.')
 
         role = get_role(request)
         if role not in ('manager', 'cfo', 'admin'):
-            return Response({'detail': 'Insufficient permissions to approve expenses.'}, status=status.HTTP_403_FORBIDDEN)
+            return Response({'detail': 'Insufficient permissions to approve expenses.'},
+                            status=status.HTTP_403_FORBIDDEN)
+        if expense.status != 'Pending':
+            return _conflict(f'Only pending expenses can be approved (this one is {expense.status}).')
 
-        if role == 'manager':
-            expense.manager_approval = 'Approved'
-        elif role in ('cfo', 'admin'):
-            expense.manager_approval = 'Approved'
-            expense.cfo_approval     = 'Approved'
-            expense.status           = 'Approved'
-
-        if expense.cfo_approval == 'Approved':
-            expense.status = 'Approved'
-
+        expense.manager_approval = 'Approved'
+        if role in ('cfo', 'admin'):
+            expense.cfo_approval = 'Approved'
+            expense.status       = 'Approved'
         expense.save()
+        log_action(request, 'Approved Expense', f'Approved expense {expense.ref_id}')
         return Response(ExpenseSerializer(expense).data)
 
 
@@ -106,11 +120,13 @@ class ExpenseRejectView(APIView):
         try:
             expense = Expense.objects.get(pk=pk)
         except Expense.DoesNotExist:
-            return Response({'detail': 'Expense not found.'}, status=status.HTTP_404_NOT_FOUND)
+            return _not_found('Expense not found.')
 
         role = get_role(request)
         if role not in ('manager', 'cfo', 'admin'):
             return Response({'detail': 'Insufficient permissions.'}, status=status.HTTP_403_FORBIDDEN)
+        if expense.status != 'Pending':
+            return _conflict(f'Only pending expenses can be rejected (this one is {expense.status}).')
 
         expense.status = 'Rejected'
         if role == 'manager':
@@ -118,12 +134,13 @@ class ExpenseRejectView(APIView):
         else:
             expense.cfo_approval = 'Rejected'
         expense.save()
+        log_action(request, 'Rejected Expense', f'Rejected expense {expense.ref_id}')
         return Response(ExpenseSerializer(expense).data)
 
 
 # ─── Reimbursements ────────────────────────────────────────────────────────
 class ReimbursementListCreateView(generics.ListCreateAPIView):
-    """GET/POST /api/reimbursements/"""
+    """GET/POST /api/expenses/reimbursements/"""
     permission_classes = [IsAuthenticated]
     filter_backends    = [filters.SearchFilter, filters.OrderingFilter]
     search_fields      = ['employee_name', 'reason', 'ref_id']
@@ -131,60 +148,98 @@ class ReimbursementListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         qs = Reimbursement.objects.all()
-        status_param = self.request.query_params.get('status')
-        if status_param:
-            qs = qs.filter(status=status_param)
+        if self.request.query_params.get('status'):
+            qs = qs.filter(status=self.request.query_params['status'])
         return qs
 
     def get_serializer_class(self):
         return ReimbursementCreateSerializer if self.request.method == 'POST' else ReimbursementSerializer
 
     def perform_create(self, serializer):
-        user_email = getattr(self.request.user, 'email', 'Finance Staff')
-        serializer.save(created_by=user_email)
+        r = serializer.save(created_by=self.request.user.email)
+        log_action(self.request, 'Created Reimbursement Claim',
+                   f'Logged reimbursement {r.ref_id} for {r.employee_name} (${r.amount:,.2f})')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
-        instance = Reimbursement.objects.get(ref_id=serializer.instance.ref_id)
-        return Response(ReimbursementSerializer(instance).data, status=status.HTTP_201_CREATED)
+        return Response(ReimbursementSerializer(serializer.instance).data, status=status.HTTP_201_CREATED)
 
 
 class ReimbursementDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset           = Reimbursement.objects.all()
-    permission_classes = [IsAuthenticated]
+    permission_classes = [WriteRoles]
     serializer_class   = ReimbursementSerializer
+
+    @staticmethod
+    def owner_editable(reimbursement):
+        return reimbursement.status == 'Pending'
+
+    def perform_destroy(self, instance):
+        log_action(self.request, 'Deleted Reimbursement', f'Deleted reimbursement {instance.ref_id}')
+        instance.delete()
 
 
 class ReimbursementApproveView(APIView):
-    """POST /api/reimbursements/{id}/approve/"""
+    """POST /api/expenses/reimbursements/{id}/approve/"""
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
         try:
             r = Reimbursement.objects.get(pk=pk)
         except Reimbursement.DoesNotExist:
-            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+            return _not_found()
 
-        role = get_role(request)
-        if role not in ('cfo', 'admin'):
-            return Response({'detail': 'Only CFO/Admin can approve reimbursements.'}, status=status.HTTP_403_FORBIDDEN)
+        if get_role(request) not in ('cfo', 'admin'):
+            return Response({'detail': 'Only CFO/Admin can approve reimbursements.'},
+                            status=status.HTTP_403_FORBIDDEN)
+        if r.status != 'Pending':
+            return _conflict(f'Only pending reimbursements can be approved (this one is {r.status}).')
 
         r.status = 'Approved'
         r.save()
+        log_action(request, 'Approved Reimbursement', f'Approved reimbursement claim {r.ref_id}')
+        return Response(ReimbursementSerializer(r).data)
+
+
+class ReimbursementRejectView(APIView):
+    """POST /api/expenses/reimbursements/{id}/reject/"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        try:
+            r = Reimbursement.objects.get(pk=pk)
+        except Reimbursement.DoesNotExist:
+            return _not_found()
+
+        if get_role(request) not in ('cfo', 'admin'):
+            return Response({'detail': 'Only CFO/Admin can reject reimbursements.'},
+                            status=status.HTTP_403_FORBIDDEN)
+        if r.status != 'Pending':
+            return _conflict(f'Only pending reimbursements can be rejected (this one is {r.status}).')
+
+        r.status = 'Rejected'
+        r.save()
+        log_action(request, 'Rejected Reimbursement', f'Rejected reimbursement claim {r.ref_id}')
         return Response(ReimbursementSerializer(r).data)
 
 
 class ReimbursementMarkPaidView(APIView):
-    """POST /api/reimbursements/{id}/mark_paid/"""
+    """POST /api/expenses/reimbursements/{id}/mark_paid/"""
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
         try:
             r = Reimbursement.objects.get(pk=pk)
         except Reimbursement.DoesNotExist:
-            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+            return _not_found()
+
+        if get_role(request) not in ('cfo', 'admin'):
+            return Response({'detail': 'Only CFO/Admin can mark reimbursements as paid.'},
+                            status=status.HTTP_403_FORBIDDEN)
+        if r.status != 'Approved':
+            return _conflict('Only approved reimbursements can be marked as paid.')
 
         serializer = MarkPaidSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -192,6 +247,7 @@ class ReimbursementMarkPaidView(APIView):
         r.status    = 'Paid'
         r.paid_date = serializer.validated_data.get('paid_date') or datetime.date.today()
         r.save()
+        log_action(request, 'Paid Reimbursement', f'Marked reimbursement {r.ref_id} as Paid')
         return Response(ReimbursementSerializer(r).data)
 
 
@@ -201,16 +257,13 @@ class ExpenseSummaryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        total_expenses     = Expense.objects.aggregate(total=Sum('amount'))['total'] or 0
-        approved_expenses  = Expense.objects.filter(status='Approved').aggregate(total=Sum('amount'))['total'] or 0
-        pending_count      = Expense.objects.filter(status='Pending').count()
-        total_reimb        = Reimbursement.objects.aggregate(total=Sum('amount'))['total'] or 0
-        pending_reimb      = Reimbursement.objects.filter(status='Pending').count()
+        def total(qs):
+            return float(qs.aggregate(total=Sum('amount'))['total'] or 0)
 
         return Response({
-            'total_expenses':    float(total_expenses),
-            'approved_expenses': float(approved_expenses),
-            'pending_expenses':  pending_count,
-            'total_reimbursements': float(total_reimb),
-            'pending_reimbursements': pending_reimb,
+            'total_expenses':        total(Expense.objects.all()),
+            'approved_expenses':     total(Expense.objects.filter(status='Approved')),
+            'pending_expenses':      Expense.objects.filter(status='Pending').count(),
+            'total_reimbursements':  total(Reimbursement.objects.all()),
+            'pending_reimbursements': Reimbursement.objects.filter(status='Pending').count(),
         })

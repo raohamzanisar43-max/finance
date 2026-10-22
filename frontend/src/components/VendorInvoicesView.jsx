@@ -33,6 +33,7 @@ export const VendorInvoicesView = () => {
     procurement,
     addVendorInvoice,
     markVendorInvoicePaid,
+    userRole,
     overdueVendorInvoicesCount
   } = useFinance();
 
@@ -45,16 +46,18 @@ export const VendorInvoicesView = () => {
     description: ''
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.vendorName || !formData.amount || !formData.dueDate) {
       alert('Please fill in vendor name, amount, and due date.');
       return;
     }
-    addVendorInvoice({
+    // Keep the form open (and the data typed in) if the server rejects it.
+    const saved = await addVendorInvoice({
       ...formData,
       amount: Number(formData.amount)
     });
+    if (!saved) return;
     setIsModalOpen(false);
     setFormData({
       vendorName: '',
@@ -141,7 +144,7 @@ export const VendorInvoicesView = () => {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    {inv.status !== 'Paid' && (
+                    {inv.status !== 'Paid' && ['cfo', 'admin'].includes(userRole) && (
                       <Button
                         size="xs"
                         variant="primary"

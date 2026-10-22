@@ -38,6 +38,7 @@ export const ProcurementView = () => {
     userRole,
     addProcurement,
     approveProcurement,
+    rejectProcurement,
     updateProcurementFulfillment
   } = useFinance();
 
@@ -56,16 +57,18 @@ export const ProcurementView = () => {
   const currentCost = Number(formData.estimatedCost || 0);
   const isOverBudgetNotice = currentCost > 0 && deptBudgetLimit > 0 && currentCost > (deptBudgetLimit * 0.3);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.item || !formData.vendor || !formData.estimatedCost) {
       alert('Please fill in item name, vendor, and estimated cost.');
       return;
     }
-    addProcurement({
+    // Keep the form open (and the data typed in) if the server rejects it.
+    const saved = await addProcurement({
       ...formData,
       estimatedCost: Number(formData.estimatedCost)
     });
+    if (!saved) return;
     setIsModalOpen(false);
     setFormData({
       item: '',
@@ -161,17 +164,26 @@ export const ProcurementView = () => {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      {prc.cfoApproval === 'Pending' && userRole === 'cfo' && (
-                        <Button
-                          size="xs"
-                          variant="primary"
-                          onClick={() => approveProcurement(prc.id)}
-                        >
-                          Approve Request
-                        </Button>
+                      {prc.status === 'Pending Approval' && ['cfo', 'admin'].includes(userRole) && (
+                        <>
+                          <Button
+                            size="xs"
+                            variant="primary"
+                            onClick={() => approveProcurement(prc.id)}
+                          >
+                            Approve Request
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="danger"
+                            onClick={() => rejectProcurement(prc.id)}
+                          >
+                            Reject
+                          </Button>
+                        </>
                       )}
 
-                      {prc.cfoApproval === 'Approved' && prc.fulfillmentStatus === 'Pending' && (
+                      {['manager', 'cfo', 'admin'].includes(userRole) && prc.cfoApproval === 'Approved' && prc.fulfillmentStatus === 'Pending' && (
                         <Button
                           size="xs"
                           variant="success"
@@ -181,7 +193,7 @@ export const ProcurementView = () => {
                         </Button>
                       )}
 
-                      {prc.fulfillmentStatus === 'Ordered' && (
+                      {['manager', 'cfo', 'admin'].includes(userRole) && prc.fulfillmentStatus === 'Ordered' && (
                         <Button
                           size="xs"
                           variant="secondary"
@@ -241,6 +253,7 @@ export const ProcurementView = () => {
 
             <Select
               label="Department"
+              required
               value={formData.department}
               onChange={(e) => setFormData({ ...formData, department: e.target.value })}
             >
@@ -260,6 +273,7 @@ export const ProcurementView = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Select
               label="Location"
+              required
               value={formData.location}
               onChange={(e) => setFormData({ ...formData, location: e.target.value })}
             >

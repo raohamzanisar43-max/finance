@@ -1,70 +1,75 @@
-"""Finance Portal — Payroll Service Views"""
+"""Finance Portal — Payroll Views"""
 from rest_framework import generics, status, filters
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from django.db.models import Sum
+from django.db.models import Sum, Count
 
 from .models import PayrollEntry
 from .serializers import PayrollSerializer, PayrollCreateSerializer
-from apps.common.helpers import get_role
+from apps.audit.helpers import log_action
+from apps.users.permissions import IsManagerOrAbove, WriteRoles
 
 
 class PayrollListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticated]
-    filter_backends    = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields      = ['employee_name', 'designation', 'department', 'ref_id']
-    ordering           = ['-created_at']
+    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    search_fields   = ['employee_name', 'designation', 'department', 'ref_id']
+    ordering        = ['-created_at']
+
+    def get_permissions(self):
+        # Anyone signed in can read; only Manager/CFO/Admin can add entries.
+        return [IsManagerOrAbove()] if self.request.method == 'POST' else [IsAuthenticated()]
 
     def get_queryset(self):
         qs = PayrollEntry.objects.all()
-        department = self.request.query_params.get('department')
-        pay_period = self.request.query_params.get('pay_period')
-        if department:
-            qs = qs.filter(department=department)
-        if pay_period:
-            qs = qs.filter(pay_period=pay_period)
+        params = self.request.query_params
+        if params.get('department'):
+            qs = qs.filter(department=params['department'])
+        if params.get('pay_period'):
+            qs = qs.filter(pay_period=params['pay_period'])
         return qs
 
     def get_serializer_class(self):
         return PayrollCreateSerializer if self.request.method == 'POST' else PayrollSerializer
 
-    def get_permissions(self):
-        return [IsAuthenticated()]
-
     def perform_create(self, serializer):
-        role = get_role(self.request)
-        if role not in ('cfo', 'admin', 'manager'):
-            from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied('Only CFO/Manager/Admin can add payroll entries.')
-        serializer.save(created_by=getattr(self.request.user, 'email', 'Finance Staff'))
+        entry = serializer.save(created_by=self.request.user.email)
+        log_action(self.request, 'Added Payroll Entry',
+                   f'Added payroll entry {entry.ref_id} for {entry.employee_name} (${entry.gross_salary:,.2f})')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
-        instance = PayrollEntry.objects.get(ref_id=serializer.instance.ref_id)
-        return Response(PayrollSerializer(instance).data, status=status.HTTP_201_CREATED)
+        return Response(PayrollSerializer(serializer.instance).data, status=status.HTTP_201_CREATED)
 
 
 class PayrollDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset           = PayrollEntry.objects.all()
-    permission_classes = [IsAuthenticated]
+    permission_classes = [WriteRoles]
     serializer_class   = PayrollSerializer
+    write_roles        = ('cfo', 'admin')
+
+    def perform_update(self, serializer):
+        entry = serializer.save()
+        log_action(self.request, 'Updated Payroll Entry', f'Updated payroll entry {entry.ref_id}')
+
+    def perform_destroy(self, instance):
+        log_action(self.request, 'Deleted Payroll Entry', f'Deleted payroll entry {instance.ref_id}')
+        instance.delete()
 
 
 class PayrollSummaryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        total_gross = PayrollEntry.objects.aggregate(total=Sum('gross_salary'))['total'] or 0
-        total_net   = PayrollEntry.objects.aggregate(total=Sum('net_salary'))['total'] or 0
-        total_tax   = PayrollEntry.objects.aggregate(total=Sum('tax_deducted'))['total'] or 0
-        count       = PayrollEntry.objects.count()
-
+        totals = PayrollEntry.objects.aggregate(
+            gross=Sum('gross_salary'), net=Sum('net_salary'),
+            tax=Sum('tax_deducted'), count=Count('id'),
+        )
         return Response({
-            'total_gross_payroll': float(total_gross),
-            'total_net_payroll':   float(total_net),
-            'total_tax_deducted':  float(total_tax),
-            'employee_count':      count,
+            'total_gross_payroll': float(totals['gross'] or 0),
+            'total_net_payroll':   float(totals['net'] or 0),
+            'total_tax_deducted':  float(totals['tax'] or 0),
+            'employee_count':      totals['count'],
         })

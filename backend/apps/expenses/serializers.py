@@ -7,7 +7,7 @@ class ExpenseSerializer(serializers.ModelSerializer):
     class Meta:
         model  = Expense
         fields = '__all__'
-        read_only_fields = ['ref_id', 'status', 'manager_approval', 'cfo_approval', 'created_at', 'updated_at']
+        read_only_fields = ['ref_id', 'created_by', 'created_by_role', 'status', 'manager_approval', 'cfo_approval', 'created_at', 'updated_at']
 
 
 class ExpenseCreateSerializer(serializers.ModelSerializer):
@@ -30,7 +30,7 @@ class ReimbursementSerializer(serializers.ModelSerializer):
     class Meta:
         model  = Reimbursement
         fields = '__all__'
-        read_only_fields = ['ref_id', 'status', 'paid_date', 'created_at', 'updated_at']
+        read_only_fields = ['ref_id', 'created_by', 'status', 'paid_date', 'created_at', 'updated_at']
 
 
 class ReimbursementCreateSerializer(serializers.ModelSerializer):

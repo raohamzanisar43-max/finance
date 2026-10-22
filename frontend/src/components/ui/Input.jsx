@@ -26,6 +26,7 @@ export const Input = forwardRef(
             className="block text-xs font-semibold text-slate-700 tracking-wide"
           >
             {label}
+            {props.required && <span className="text-rose-500" aria-hidden="true"> *</span>}
           </label>
         )}
         <div className="relative flex items-center">
@@ -54,6 +55,7 @@ export const Input = forwardRef(
               ${error ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : 'border-slate-300 hover:border-slate-400'}
               ${className}
             `}
+            {...(type === 'number' ? { min: 0, step: 'any' } : {})}
             {...props}
           />
           {suffix && (

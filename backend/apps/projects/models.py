@@ -1,6 +1,8 @@
 """Finance Portal — Projects Service Models"""
 from django.db import models
 
+from apps.common.helpers import next_ref_id
+
 
 class Project(models.Model):
     STATUS_CHOICES = [
@@ -33,8 +35,7 @@ class Project(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
-            count = Project.objects.count() + 101
-            self.ref_id = f'PRJ-{count}'
+            self.ref_id = next_ref_id(Project, 'PRJ', 101, 0)
         super().save(*args, **kwargs)
 
 
@@ -58,6 +59,5 @@ class ClientInvoice(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
-            count = ClientInvoice.objects.count() + 6001
-            self.ref_id = f'CLI-{count}'
+            self.ref_id = next_ref_id(ClientInvoice, 'CLI', 6001, 0)
         super().save(*args, **kwargs)

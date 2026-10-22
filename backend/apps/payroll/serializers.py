@@ -7,7 +7,7 @@ class PayrollSerializer(serializers.ModelSerializer):
     class Meta:
         model  = PayrollEntry
         fields = '__all__'
-        read_only_fields = ['ref_id', 'net_salary', 'tax_deducted', 'created_at', 'updated_at']
+        read_only_fields = ['ref_id', 'created_by', 'net_salary', 'tax_deducted', 'created_at', 'updated_at']
 
 
 class PayrollCreateSerializer(serializers.ModelSerializer):

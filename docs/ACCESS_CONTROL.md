@@ -1,0 +1,53 @@
+# Access Control
+
+The portal uses **role-based access control (RBAC)**. Every account has exactly one role, set by an
+Administrator. The role is checked **on the server for every request**, so hiding a button in the UI
+is a convenience only; the API enforces the real rules. A role change or deactivation takes effect on the
+user's very next request.
+
+Roles: **Admin** > **CFO** > **Manager** > **Staff**.
+Admin holds every privilege of every other role, plus user management.
+
+## Permission matrix
+
+| Capability | Staff | Manager | CFO | Admin |
+|---|:--:|:--:|:--:|:--:|
+| **Sign in / change own password / edit own profile** | ✅ | ✅ | ✅ | ✅ |
+| View dashboard, reports, expenses, reimbursements, procurement, vendor & client invoices, projects, budgets, payroll | ✅ | ✅ | ✅ | ✅ |
+| **Expenses**: submit | ✅ | ✅ | ✅ | ✅ |
+| Expenses: edit/delete own while *Pending* | ✅ | ✅ | ✅ | ✅ |
+| Expenses: edit/delete anyone's | ❌ | ✅ | ✅ | ✅ |
+| Expenses: approve / reject | ❌ | ✅ (manager sign-off) | ✅ (final) | ✅ (final) |
+| **Reimbursements**: submit | ✅ | ✅ | ✅ | ✅ |
+| Reimbursements: approve / reject / mark paid | ❌ | ❌ | ✅ | ✅ |
+| **Procurement**: raise request | ✅ | ✅ | ✅ | ✅ |
+| Procurement: approve / reject | ❌ | ❌ | ✅ | ✅ |
+| Procurement: update fulfillment (Ordered/Delivered) | ❌ | ✅ | ✅ | ✅ |
+| **Vendor invoices**: record | ✅ | ✅ | ✅ | ✅ |
+| Vendor invoices: mark paid | ❌ | ❌ | ✅ | ✅ |
+| **Payroll**: add entry | ❌ | ✅ | ✅ | ✅ |
+| Payroll: edit / delete entry | ❌ | ❌ | ✅ | ✅ |
+| **Projects**: create | ✅ | ✅ | ✅ | ✅ |
+| Projects: change status, edit, delete | ❌ | ❌ | ✅ | ✅ |
+| **Client revenue**: record | ✅ | ✅ | ✅ | ✅ |
+| Client revenue: edit / delete | ❌ | ❌ | ✅ | ✅ |
+| **Budgets**: create, change limit, delete | ❌ | ❌ | ✅ | ✅ |
+| **Audit trail**: view | ❌ | ✅ | ✅ | ✅ |
+| **User directory**: view list | ❌ | ❌ | ✅ | ✅ |
+| **User management**: create, change role, activate/deactivate, delete | ❌ | ❌ | ❌ | ✅ |
+| Admin page (system setup) | ❌ | ❌ | ❌ | ✅ |
+
+Safety rules that apply even to Admin: you cannot remove your own admin role, deactivate yourself or
+delete yourself; finalised items (approved/rejected/paid) cannot be decided twice.
+
+## Authentication
+
+- Email + password login returning a short-lived (1 hour) JWT access token and a 7-day refresh token.
+- Refresh tokens rotate and are blacklisted on use and on logout.
+- Login is rate-limited; passwords are checked against Django's strength validators.
+- Deactivated users are rejected immediately, even with a still-valid token.
+
+## Audit
+
+Every create, approval, rejection, payment, role change and login is written to the audit trail by the
+server using the authenticated user's identity (clients cannot supply or forge it).

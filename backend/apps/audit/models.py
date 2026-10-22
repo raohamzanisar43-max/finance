@@ -1,6 +1,8 @@
 """Finance Portal — Audit Service Models"""
 from django.db import models
 
+from apps.common.helpers import next_ref_id
+
 
 class AuditLog(models.Model):
     ref_id     = models.CharField(max_length=20, unique=True, editable=False)
@@ -26,6 +28,5 @@ class AuditLog(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
-            count = AuditLog.objects.count() + 1
-            self.ref_id = f'AUD-{count:04d}'
+            self.ref_id = next_ref_id(AuditLog, 'AUD', 1, 4)
         super().save(*args, **kwargs)

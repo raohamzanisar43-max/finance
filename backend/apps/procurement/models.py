@@ -1,6 +1,8 @@
 """Finance Portal — Procurement Service Models"""
 from django.db import models
 
+from apps.common.helpers import next_ref_id
+
 
 class Procurement(models.Model):
     STATUS_CHOICES = [
@@ -42,8 +44,7 @@ class Procurement(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
-            count = Procurement.objects.count() + 3001
-            self.ref_id = f'PRC-{count}'
+            self.ref_id = next_ref_id(Procurement, 'PRC', 3001, 0)
         super().save(*args, **kwargs)
 
 
@@ -76,6 +77,5 @@ class VendorInvoice(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
-            count = VendorInvoice.objects.count() + 5001
-            self.ref_id = f'INV-{count}'
+            self.ref_id = next_ref_id(VendorInvoice, 'INV', 5001, 0)
         super().save(*args, **kwargs)

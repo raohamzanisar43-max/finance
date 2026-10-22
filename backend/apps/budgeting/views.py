@@ -1,4 +1,4 @@
-"""Finance Portal — Budgeting Service Views"""
+"""Finance Portal — Budgeting Views"""
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -6,40 +6,44 @@ from rest_framework.permissions import IsAuthenticated
 
 from .models import Budget
 from .serializers import BudgetSerializer, BudgetUpdateSerializer
-from apps.common.helpers import get_role
+from apps.audit.helpers import log_action
+from apps.users.permissions import IsCFO, WriteRoles
 
 
 class BudgetListCreateView(generics.ListCreateAPIView):
-    queryset           = Budget.objects.all()
-    permission_classes = [IsAuthenticated]
-    serializer_class   = BudgetSerializer
+    serializer_class = BudgetSerializer
+
+    def get_permissions(self):
+        return [IsCFO()] if self.request.method == 'POST' else [IsAuthenticated()]
 
     def get_queryset(self):
         qs = Budget.objects.all()
-        budget_type = self.request.query_params.get('type')
-        fiscal_year = self.request.query_params.get('fiscal_year')
-        if budget_type:
-            qs = qs.filter(budget_type=budget_type)
-        if fiscal_year:
-            qs = qs.filter(fiscal_year=fiscal_year)
+        params = self.request.query_params
+        if params.get('type'):
+            qs = qs.filter(budget_type=params['type'])
+        if params.get('fiscal_year'):
+            qs = qs.filter(fiscal_year=params['fiscal_year'])
         return qs
 
     def perform_create(self, serializer):
-        role = get_role(self.request)
-        if role not in ('cfo', 'admin'):
-            from rest_framework.exceptions import PermissionDenied
-            raise PermissionDenied('Only CFO/Admin can create budget entries.')
-        serializer.save(created_by=getattr(self.request.user, 'email', 'CFO'))
+        budget = serializer.save(created_by=self.request.user.email)
+        log_action(self.request, 'Created Budget',
+                   f'Created {budget.budget_type} budget {budget.ref_id} "{budget.name}" (${budget.amount:,.2f})')
 
 
 class BudgetDetailView(generics.RetrieveDestroyAPIView):
     queryset           = Budget.objects.all()
-    permission_classes = [IsAuthenticated]
+    permission_classes = [WriteRoles]
     serializer_class   = BudgetSerializer
+    write_roles        = ('cfo', 'admin')
+
+    def perform_destroy(self, instance):
+        log_action(self.request, 'Deleted Budget', f'Deleted budget {instance.ref_id} "{instance.name}"')
+        instance.delete()
 
 
 class BudgetUpdateAmountView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsCFO]
 
     def patch(self, request, pk):
         try:
@@ -47,12 +51,10 @@ class BudgetUpdateAmountView(APIView):
         except Budget.DoesNotExist:
             return Response({'detail': 'Budget not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-        role = get_role(request)
-        if role not in ('cfo', 'admin'):
-            return Response({'detail': 'Only CFO/Admin can update budgets.'}, status=status.HTTP_403_FORBIDDEN)
-
         serializer = BudgetUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        budget.amount = serializer.validated_data['amount']
+        previous, budget.amount = budget.amount, serializer.validated_data['amount']
         budget.save()
+        log_action(request, 'Updated Budget',
+                   f'Adjusted budget {budget.ref_id} from ${previous:,.2f} to ${budget.amount:,.2f}')
         return Response(BudgetSerializer(budget).data)

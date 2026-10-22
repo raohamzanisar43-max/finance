@@ -1,0 +1,15 @@
+[Unit]
+Description=Finance Portal (gunicorn)
+After=network.target
+
+[Service]
+User=finance
+Group=finance
+WorkingDirectory=/opt/finance/backend
+EnvironmentFile=/opt/finance/backend/.env
+ExecStart=/opt/finance/venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8070 --workers 3 --timeout 60
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

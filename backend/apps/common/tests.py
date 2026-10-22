@@ -1,0 +1,391 @@
+"""Finance Portal — end-to-end API tests (roles, approvals, audit trail, data integrity)."""
+import datetime
+from decimal import Decimal
+
+from django.conf import settings
+from django.test import override_settings
+from rest_framework.test import APITestCase
+
+from apps.audit.models import AuditLog
+from apps.expenses.models import Expense, Reimbursement
+from apps.payroll.models import PayrollEntry
+from apps.procurement.models import Procurement, VendorInvoice
+from apps.users.models import FinanceUser
+
+PASSWORD = 'S3cure-Passw0rd!'
+
+
+@override_settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, 'DEFAULT_THROTTLE_RATES': {'login': '1000/min'}})
+class PortalTestCase(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = {
+            role: FinanceUser.objects.create_user(
+                email=f'{role}@test.com', password=PASSWORD,
+                first_name=role.title(), last_name='User', role=role, department='Finance',
+            )
+            for role in ('admin', 'cfo', 'manager', 'staff')
+        }
+
+    def as_role(self, role):
+        self.client.force_authenticate(self.users[role])
+        return self.client
+
+    def expense_payload(self, **extra):
+        return {'category': 'Other', 'description': 'Test', 'amount': '100.00',
+                'department': 'Finance', **extra}
+
+
+class AuthTests(PortalTestCase):
+    def test_login_returns_tokens_and_user(self):
+        res = self.client.post('/api/auth/login/', {'email': 'ADMIN@test.com', 'password': PASSWORD})
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('access', res.data)
+        self.assertEqual(res.data['user']['role'], 'admin')
+        self.assertTrue(AuditLog.objects.filter(action='User Login').exists())
+
+    def test_bad_login_is_401(self):
+        res = self.client.post('/api/auth/login/', {'email': 'admin@test.com', 'password': 'nope'})
+        self.assertEqual(res.status_code, 401)
+
+    def test_inactive_user_cannot_login(self):
+        FinanceUser.objects.filter(email='staff@test.com').update(is_active=False)
+        res = self.client.post('/api/auth/login/', {'email': 'staff@test.com', 'password': PASSWORD})
+        self.assertEqual(res.status_code, 401)
+
+    def test_unauthenticated_requests_rejected(self):
+        for url in ('/api/expenses/', '/api/payroll/', '/api/audit-logs/', '/api/auth/me/'):
+            self.assertEqual(self.client.get(url).status_code, 401, url)
+        self.assertEqual(self.client.post('/api/audit-logs/create/', {'action': 'x', 'detail': 'y'}).status_code, 401)
+
+
+class UserManagementTests(PortalTestCase):
+    def test_only_admin_can_create_users(self):
+        payload = {'email': 'new@test.com', 'first_name': 'N', 'last_name': 'U', 'role': 'staff',
+                   'department': 'HR', 'password': PASSWORD, 'password2': PASSWORD}
+        self.assertEqual(self.as_role('cfo').post('/api/auth/users/', payload).status_code, 403)
+        res = self.as_role('admin').post('/api/auth/users/', payload)
+        self.assertEqual(res.status_code, 201)
+        self.assertNotIn('password', res.data)
+
+    def test_weak_password_rejected(self):
+        payload = {'email': 'weak@test.com', 'first_name': 'W', 'last_name': 'U', 'role': 'staff',
+                   'password': '12345678', 'password2': '12345678'}
+        self.assertEqual(self.as_role('admin').post('/api/auth/users/', payload).status_code, 400)
+
+    def test_admin_can_change_role_and_deactivate(self):
+        staff = self.users['staff']
+        res = self.as_role('admin').patch(f'/api/auth/users/{staff.pk}/', {'role': 'manager', 'is_active': False})
+        self.assertEqual(res.status_code, 200)
+        staff.refresh_from_db()
+        self.assertEqual((staff.role, staff.is_active), ('manager', False))
+
+    def test_admin_cannot_lock_themselves_out(self):
+        admin = self.users['admin']
+        client = self.as_role('admin')
+        self.assertEqual(client.patch(f'/api/auth/users/{admin.pk}/', {'role': 'staff'}).status_code, 400)
+        self.assertEqual(client.patch(f'/api/auth/users/{admin.pk}/', {'is_active': False}).status_code, 400)
+        self.assertEqual(client.delete(f'/api/auth/users/{admin.pk}/').status_code, 400)
+
+    def test_user_cannot_escalate_via_profile_update(self):
+        res = self.as_role('staff').patch('/api/auth/me/', {'role': 'admin', 'first_name': 'Sam'})
+        self.assertEqual(res.status_code, 200)
+        self.users['staff'].refresh_from_db()
+        self.assertEqual(self.users['staff'].role, 'staff')
+        self.assertEqual(self.users['staff'].first_name, 'Sam')
+
+
+class ExpenseWorkflowTests(PortalTestCase):
+    def create_expense(self, role='staff', **extra):
+        res = self.as_role(role).post('/api/expenses/', self.expense_payload(**extra))
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data
+
+    def test_ref_ids_never_reused_after_delete(self):
+        first = self.create_expense()
+        second = self.create_expense()
+        self.as_role('admin').delete(f'/api/expenses/{first["id"]}/')
+        third = self.create_expense()
+        self.assertNotIn(third['ref_id'], (first['ref_id'], second['ref_id']))
+        self.assertEqual(Expense.objects.filter(ref_id=third['ref_id']).count(), 1)
+
+    def test_creator_is_taken_from_token_not_payload(self):
+        exp = self.create_expense(created_by='evil@x.com', status='Approved')
+        self.assertEqual(exp['created_by'], 'staff@test.com')
+        self.assertEqual(exp['status'], 'Pending')
+
+    def test_amount_must_be_positive(self):
+        res = self.as_role('staff').post('/api/expenses/', self.expense_payload(amount='-5'))
+        self.assertEqual(res.status_code, 400)
+
+    def test_staff_cannot_approve_but_manager_and_cfo_can(self):
+        exp = self.create_expense()
+        url = f'/api/expenses/{exp["id"]}/approve/'
+        self.assertEqual(self.as_role('staff').post(url).status_code, 403)
+
+        res = self.as_role('manager').post(url)
+        self.assertEqual((res.data['manager_approval'], res.data['status']), ('Approved', 'Pending'))
+
+        res = self.as_role('cfo').post(url)
+        self.assertEqual(res.data['status'], 'Approved')
+
+    def test_cannot_approve_or_reject_a_finalised_expense(self):
+        exp = self.create_expense()
+        self.as_role('admin').post(f'/api/expenses/{exp["id"]}/approve/')
+        self.assertEqual(self.as_role('admin').post(f'/api/expenses/{exp["id"]}/reject/').status_code, 409)
+        self.assertEqual(self.as_role('cfo').post(f'/api/expenses/{exp["id"]}/approve/').status_code, 409)
+
+    def test_staff_cannot_self_approve_by_patching_status(self):
+        exp = self.create_expense()
+        self.as_role('staff').patch(f'/api/expenses/{exp["id"]}/', {'status': 'Approved'})
+        self.assertEqual(Expense.objects.get(pk=exp['id']).status, 'Pending')
+
+    def test_owner_edit_only_while_pending_and_not_others(self):
+        exp = self.create_expense()
+        url = f'/api/expenses/{exp["id"]}/'
+        self.assertEqual(self.as_role('staff').patch(url, {'description': 'Changed'}).status_code, 200)
+
+        other = FinanceUser.objects.create_user(email='other@test.com', password=PASSWORD,
+                                                first_name='O', last_name='T', role='staff')
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.patch(url, {'description': 'Hijack'}).status_code, 403)
+        self.assertEqual(self.client.delete(url).status_code, 403)
+
+        self.as_role('cfo').post(f'{url}approve/')
+        self.assertEqual(self.as_role('staff').patch(url, {'description': 'Late edit'}).status_code, 403)
+
+    def test_actions_are_audited_with_server_side_identity(self):
+        exp = self.create_expense()
+        self.as_role('cfo').post(f'/api/expenses/{exp["id"]}/approve/')
+        log = AuditLog.objects.get(action='Approved Expense')
+        self.assertEqual((log.role, log.user_email), ('CFO', 'cfo@test.com'))
+        self.assertTrue(AuditLog.objects.filter(action='Created Expense', user_email='staff@test.com').exists())
+
+
+class ReimbursementTests(PortalTestCase):
+    def make(self):
+        res = self.as_role('staff').post('/api/expenses/reimbursements/', {
+            'employee_name': 'Jo', 'amount': '50.00', 'reason': 'Taxi'})
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data['id']
+
+    def test_full_lifecycle_and_guards(self):
+        pk = self.make()
+        base = f'/api/expenses/reimbursements/{pk}/'
+        # Cannot pay before approval, and staff can never approve/pay.
+        self.assertEqual(self.as_role('cfo').post(f'{base}mark_paid/').status_code, 409)
+        self.assertEqual(self.as_role('staff').post(f'{base}approve/').status_code, 403)
+        self.assertEqual(self.as_role('manager').post(f'{base}approve/').status_code, 403)
+
+        self.assertEqual(self.as_role('cfo').post(f'{base}approve/').status_code, 200)
+        self.assertEqual(self.as_role('staff').post(f'{base}mark_paid/').status_code, 403)
+        res = self.as_role('cfo').post(f'{base}mark_paid/', {})
+        self.assertEqual((res.status_code, res.data['status']), (200, 'Paid'))
+        self.assertEqual(self.as_role('cfo').post(f'{base}mark_paid/', {}).status_code, 409)
+
+    def test_reject(self):
+        pk = self.make()
+        res = self.as_role('admin').post(f'/api/expenses/reimbursements/{pk}/reject/')
+        self.assertEqual(res.data['status'], 'Rejected')
+        self.assertEqual(self.as_role('admin').post(f'/api/expenses/reimbursements/{pk}/approve/').status_code, 409)
+
+
+class ProcurementTests(PortalTestCase):
+    def make(self):
+        res = self.as_role('staff').post('/api/procurement/', {
+            'item': 'Laptop', 'vendor': 'ACME', 'estimated_cost': '1500.00'})
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data['id']
+
+    def test_fulfillment_requires_approval_and_keeps_valid_status(self):
+        pk = self.make()
+        url = f'/api/procurement/{pk}/update_fulfillment/'
+        self.assertEqual(self.as_role('manager').post(url, {'fulfillment_status': 'Delivered'}).status_code, 409)
+
+        self.assertEqual(self.as_role('manager').post(f'/api/procurement/{pk}/approve/').status_code, 403)
+        self.assertEqual(self.as_role('cfo').post(f'/api/procurement/{pk}/approve/').status_code, 200)
+
+        self.assertEqual(self.as_role('staff').post(url, {'fulfillment_status': 'Ordered'}).status_code, 403)
+        res = self.as_role('manager').post(url, {'fulfillment_status': 'Ordered'})
+        self.assertEqual(res.data['status'], 'Ordered')
+        res = self.as_role('manager').post(url, {'fulfillment_status': 'Pending'})
+        self.assertEqual(res.data['status'], 'Approved')
+
+    def test_reject_request(self):
+        pk = self.make()
+        res = self.as_role('cfo').post(f'/api/procurement/{pk}/reject/')
+        self.assertEqual((res.data['status'], res.data['cfo_approval']), ('Rejected', 'Rejected'))
+        self.assertEqual(self.as_role('cfo').post(f'/api/procurement/{pk}/approve/').status_code, 409)
+
+    def test_vendor_invoice_payment_and_overdue(self):
+        client = self.as_role('staff')
+        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        res = client.post('/api/procurement/vendor-invoices/', {
+            'vendor_name': 'ACME', 'amount': '200.00', 'due_date': yesterday})
+        pk = res.data['id']
+        listing = client.get('/api/procurement/vendor-invoices/')
+        self.assertEqual(listing.data[0]['status'], 'Overdue')
+
+        self.assertEqual(client.post(f'/api/procurement/vendor-invoices/{pk}/mark_paid/').status_code, 403)
+        self.assertEqual(self.as_role('cfo').post(f'/api/procurement/vendor-invoices/{pk}/mark_paid/').status_code, 200)
+        self.assertEqual(self.as_role('cfo').post(f'/api/procurement/vendor-invoices/{pk}/mark_paid/').status_code, 409)
+        self.assertEqual(VendorInvoice.objects.get(pk=pk).status, 'Paid')
+
+    def test_negative_amounts_rejected(self):
+        res = self.as_role('staff').post('/api/procurement/', {'item': 'X', 'vendor': 'Y', 'estimated_cost': '-1'})
+        self.assertEqual(res.status_code, 400)
+
+
+class PayrollTests(PortalTestCase):
+    def test_net_salary_computed_with_decimal_math(self):
+        res = self.as_role('manager').post('/api/payroll/', {
+            'employee_name': 'Ann', 'designation': 'Dev', 'department': 'Engineering',
+            'gross_salary': '5000.00', 'pay_period': 'Jan 2026'})
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Decimal(res.data['net_salary']), Decimal('4000.00'))
+        self.assertEqual(Decimal(res.data['tax_deducted']), Decimal('1000.00'))
+
+    def test_editing_gross_recomputes_net(self):
+        entry = PayrollEntry.objects.create(employee_name='A', designation='D', department='X',
+                                            gross_salary=Decimal('1000'), pay_period='Jan')
+        res = self.as_role('cfo').patch(f'/api/payroll/{entry.pk}/', {'gross_salary': '2000.00'})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(Decimal(res.data['net_salary']), Decimal('1600.00'))
+
+    def test_staff_cannot_write_payroll(self):
+        client = self.as_role('staff')
+        self.assertEqual(client.post('/api/payroll/', {
+            'employee_name': 'A', 'designation': 'D', 'department': 'X',
+            'gross_salary': '10', 'pay_period': 'Jan'}).status_code, 403)
+        entry = PayrollEntry.objects.create(employee_name='A', designation='D', department='X',
+                                            gross_salary=Decimal('1000'), pay_period='Jan')
+        self.assertEqual(client.delete(f'/api/payroll/{entry.pk}/').status_code, 403)
+        self.assertEqual(self.as_role('manager').delete(f'/api/payroll/{entry.pk}/').status_code, 403)
+
+
+class BudgetAndProjectTests(PortalTestCase):
+    def test_budget_permissions_and_audit(self):
+        payload = {'budget_type': 'department', 'name': 'Finance', 'amount': '1000', 'fiscal_year': '2026'}
+        self.assertEqual(self.as_role('manager').post('/api/budgeting/', payload).status_code, 403)
+        res = self.as_role('cfo').post('/api/budgeting/', payload)
+        self.assertEqual(res.status_code, 201, res.data)
+        pk = res.data['id']
+        self.assertEqual(self.as_role('staff').patch(f'/api/budgeting/{pk}/update_amount/', {'amount': '5'}).status_code, 403)
+        self.assertEqual(self.as_role('admin').patch(f'/api/budgeting/{pk}/update_amount/', {'amount': '-5'}).status_code, 400)
+        self.assertEqual(self.as_role('admin').patch(f'/api/budgeting/{pk}/update_amount/', {'amount': '2500'}).status_code, 200)
+        self.assertTrue(AuditLog.objects.filter(action='Updated Budget').exists())
+
+    def test_project_rules(self):
+        payload = {'name': 'P', 'department': 'Finance', 'target_budget': '100', 'start_date': '2026-05-01',
+                   'end_date': '2026-04-01'}
+        client = self.as_role('manager')
+        self.assertEqual(client.post('/api/projects/', payload).status_code, 400)
+        payload['end_date'] = '2026-06-01'
+        res = client.post('/api/projects/', payload)
+        self.assertEqual(res.status_code, 201, res.data)
+        pk = res.data['id']
+        self.assertEqual(client.post(f'/api/projects/{pk}/update_status/', {'status': 'Completed'}).status_code, 403)
+        self.assertEqual(self.as_role('cfo').post(f'/api/projects/{pk}/update_status/', {'status': 'Completed'}).status_code, 200)
+
+    def test_client_invoice_amount_positive_and_summary(self):
+        client = self.as_role('staff')
+        bad = client.post('/api/projects/client-invoices/', {'client_name': 'C', 'amount': '0', 'payment_date': '2026-01-01'})
+        self.assertEqual(bad.status_code, 400)
+        ok = client.post('/api/projects/client-invoices/', {'client_name': 'C', 'amount': '10', 'payment_date': '2026-01-01'})
+        self.assertEqual(ok.status_code, 201)
+        self.assertEqual(client.get('/api/projects/revenue-summary/').data['total_revenue'], 10.0)
+
+
+class AuditTrailTests(PortalTestCase):
+    def test_audit_list_restricted_to_manager_and_above(self):
+        self.assertEqual(self.as_role('staff').get('/api/audit-logs/').status_code, 403)
+        self.assertEqual(self.as_role('manager').get('/api/audit-logs/').status_code, 200)
+
+    def test_client_cannot_forge_identity(self):
+        res = self.as_role('staff').post('/api/audit-logs/create/', {
+            'action': 'Viewed Report', 'detail': 'x', 'role': 'Admin', 'user_email': 'admin@test.com'})
+        self.assertEqual(res.status_code, 201, res.data)
+        log = AuditLog.objects.get(action='Viewed Report')
+        self.assertEqual((log.role, log.user_email), ('Finance Staff', 'staff@test.com'))
+
+    def test_audit_ids_unique(self):
+        for _ in range(3):
+            self.as_role('staff').post('/api/audit-logs/create/', {'action': 'a', 'detail': 'b'})
+        ids = list(AuditLog.objects.values_list('ref_id', flat=True))
+        self.assertEqual(len(ids), len(set(ids)))
+
+
+class SystemTests(PortalTestCase):
+    def test_health_is_public(self):
+        self.assertEqual(self.client.get('/api/health/').status_code, 200)
+
+    def test_openapi_schema_generates(self):
+        self.assertEqual(self.client.get('/api/schema/').status_code, 200)
+
+    def test_spa_fallback_serves_html(self):
+        res = self.client.get('/expenses')
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('text/html', res['Content-Type'])
+
+    def test_seed_command_is_idempotent(self):
+        from django.core.management import call_command
+        call_command('seed', verbosity=0)
+        call_command('seed', verbosity=0)
+        self.assertEqual(FinanceUser.objects.filter(email='admin@finance.com').count(), 1)
+        self.assertEqual(Reimbursement.objects.count(), 5)
+        self.assertEqual(Procurement.objects.count(), Procurement.objects.values('ref_id').distinct().count())
+
+
+class AuthorizationMatrixTests(PortalTestCase):
+    """Every data endpoint must reject anonymous callers; sensitive ones must reject low roles."""
+    PROTECTED_GETS = [
+        '/api/expenses/', '/api/expenses/summary/', '/api/expenses/reimbursements/',
+        '/api/procurement/', '/api/procurement/vendor-invoices/', '/api/payroll/', '/api/payroll/summary/',
+        '/api/projects/', '/api/projects/client-invoices/', '/api/projects/revenue-summary/',
+        '/api/budgeting/', '/api/audit-logs/', '/api/auth/me/', '/api/auth/users/',
+    ]
+
+    def test_anonymous_gets_401_everywhere(self):
+        for url in self.PROTECTED_GETS:
+            self.assertEqual(self.client.get(url).status_code, 401, url)
+
+    def test_forged_or_expired_token_rejected(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer not.a.token')
+        self.assertEqual(self.client.get('/api/expenses/').status_code, 401)
+
+    def test_user_directory_limited_to_cfo_and_admin(self):
+        for role, code in (('staff', 403), ('manager', 403), ('cfo', 200), ('admin', 200)):
+            self.assertEqual(self.as_role(role).get('/api/auth/users/').status_code, code, role)
+
+    def test_deactivated_user_with_valid_token_is_locked_out(self):
+        from rest_framework_simplejwt.tokens import AccessToken
+        token = str(AccessToken.for_user(self.users['staff']))
+        FinanceUser.objects.filter(pk=self.users['staff'].pk).update(is_active=False)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
+        self.assertEqual(self.client.get('/api/expenses/').status_code, 401)
+
+    def test_demoted_user_loses_privileges_immediately(self):
+        from rest_framework_simplejwt.tokens import AccessToken
+        token = str(AccessToken.for_user(self.users['manager']))
+        FinanceUser.objects.filter(pk=self.users['manager'].pk).update(role='staff')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {token}')
+        self.assertEqual(self.client.get('/api/audit-logs/').status_code, 403)
+
+    def test_logout_blacklists_refresh_token(self):
+        res = self.client.post('/api/auth/login/', {'email': 'staff@test.com', 'password': PASSWORD})
+        refresh, access = res.data['refresh'], res.data['access']
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
+        self.assertEqual(self.client.post('/api/auth/logout/', {'refresh': refresh}).status_code, 200)
+        self.client.credentials()
+        self.assertEqual(self.client.post('/api/auth/token/refresh/', {'refresh': refresh}).status_code, 401)
+
+    def test_login_is_rate_limited(self):
+        from django.core.cache import cache
+        cache.clear()
+        from unittest import mock
+        from rest_framework.throttling import ScopedRateThrottle
+        with mock.patch.object(ScopedRateThrottle, 'THROTTLE_RATES', {'login': '3/min'}):
+            codes = [self.client.post('/api/auth/login/', {'email': 'x@test.com', 'password': 'bad'}).status_code
+                     for _ in range(5)]
+        cache.clear()
+        self.assertIn(429, codes)

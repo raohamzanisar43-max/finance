@@ -43,16 +43,18 @@ export const ClientInvoicesView = () => {
     notes: ''
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.clientName || !formData.amount || !formData.paymentDate) {
       alert('Please fill in client name, amount, and payment date.');
       return;
     }
-    addClientInvoice({
+    // Keep the form open (and the data typed in) if the server rejects it.
+    const saved = await addClientInvoice({
       ...formData,
       amount: Number(formData.amount)
     });
+    if (!saved) return;
     setIsModalOpen(false);
     setFormData({
       clientName: '',

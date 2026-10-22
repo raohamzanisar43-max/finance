@@ -17,6 +17,7 @@ export const PayrollView = () => {
     departments,
     locations,
     addPayrollEntry,
+    userRole,
     totalPayrollSpend
   } = useFinance();
 
@@ -31,16 +32,18 @@ export const PayrollView = () => {
     grossSalary: ''
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.employeeName || !formData.grossSalary) {
       alert('Please fill in employee name and gross salary.');
       return;
     }
-    addPayrollEntry({
+    // Keep the form open (and the data typed in) if the server rejects it.
+    const saved = await addPayrollEntry({
       ...formData,
       grossSalary: Number(formData.grossSalary)
     });
+    if (!saved) return;
     setIsModalOpen(false);
     setFormData({
       employeeName: '',
@@ -72,13 +75,15 @@ export const PayrollView = () => {
             <span className="amount-mono text-emerald-700 font-extrabold">${totalPayrollSpend.toLocaleString()}</span>
           </div>
 
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="btn btn-primary text-xs shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            Add Salaried Employee
-          </button>
+          {['manager', 'cfo', 'admin'].includes(userRole) && (
+            <button
+              onClick={() => setIsModalOpen(true)}
+              className="btn btn-primary text-xs shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Add Salaried Employee
+            </button>
+          )}
         </div>
       </div>
 
@@ -146,7 +151,7 @@ export const PayrollView = () => {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Employee Full Name</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Employee Full Name<span className="text-rose-500"> *</span></label>
                   <input
                     type="text"
                     placeholder="e.g. Elena Rostova"
@@ -158,8 +163,9 @@ export const PayrollView = () => {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Job Title / Designation</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Job Title / Designation<span className="text-rose-500"> *</span></label>
                   <input
+                    required
                     type="text"
                     placeholder="e.g. Lead Software Architect"
                     value={formData.designation}
@@ -171,9 +177,11 @@ export const PayrollView = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Monthly Gross Salary ($)</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Monthly Gross Salary ($)<span className="text-rose-500"> *</span></label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     placeholder="e.g. 12500"
                     value={formData.grossSalary}
                     onChange={(e) => setFormData({ ...formData, grossSalary: e.target.value })}
@@ -183,8 +191,9 @@ export const PayrollView = () => {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Department</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Department<span className="text-rose-500"> *</span></label>
                   <select
+                    required
                     value={formData.department}
                     onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                     className="input-field mt-1"
@@ -194,8 +203,9 @@ export const PayrollView = () => {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Location</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Location<span className="text-rose-500"> *</span></label>
                   <select
+                    required
                     value={formData.location}
                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                     className="input-field mt-1"

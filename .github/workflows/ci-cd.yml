@@ -1,0 +1,118 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend checks & tests
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: ci-only-secret-key
+      DEBUG: 'True'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Django system check
+        working-directory: backend
+        run: python manage.py check
+      - name: Migrations are up to date
+        working-directory: backend
+        run: python manage.py makemigrations --check --dry-run
+      - name: Run tests
+        working-directory: backend
+        run: python manage.py test apps --verbosity 1
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: backend/frontend_dist
+          retention-days: 7
+
+  deploy:
+    name: Deploy to finance.novulabs.net
+    needs: [backend, frontend]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://finance.novulabs.net
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the freshly built frontend
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: backend/frontend_dist
+
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "$VPS_HOST" > ~/.ssh/known_hosts
+          fi
+
+      - name: Package release
+        run: |
+          tar czf release.tgz \
+            --exclude='__pycache__' --exclude='db.sqlite3' --exclude='.env' --exclude='staticfiles' \
+            backend deploy
+
+      - name: Upload and activate release
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          SSH="ssh -i ~/.ssh/id_deploy -o BatchMode=yes ${VPS_USER}@${VPS_HOST}"
+          scp -i ~/.ssh/id_deploy -o BatchMode=yes release.tgz "${VPS_USER}@${VPS_HOST}:/tmp/finance-release.tgz"
+          $SSH 'bash -s' < deploy/remote_deploy.sh
+
+      - name: Verify production health
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS https://finance.novulabs.net/api/health/ | grep -q healthy; then
+              echo "Production is healthy"; exit 0
+            fi
+            sleep 5
+          done
+          echo "Health check failed after deploy" >&2
+          exit 1

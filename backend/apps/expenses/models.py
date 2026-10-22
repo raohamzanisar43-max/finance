@@ -1,6 +1,8 @@
 """Finance Portal — Expenses Service Models"""
 from django.db import models
 
+from apps.common.helpers import next_ref_id
+
 
 class Expense(models.Model):
     STATUS_CHOICES = [
@@ -54,8 +56,7 @@ class Expense(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
-            count = Expense.objects.count() + 1001
-            self.ref_id = f'EXP-{count}'
+            self.ref_id = next_ref_id(Expense, 'EXP', 1001, 0)
         super().save(*args, **kwargs)
 
 
@@ -92,6 +93,5 @@ class Reimbursement(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
-            count = Reimbursement.objects.count() + 2001
-            self.ref_id = f'RMB-{count}'
+            self.ref_id = next_ref_id(Reimbursement, 'RMB', 2001, 0)
         super().save(*args, **kwargs)

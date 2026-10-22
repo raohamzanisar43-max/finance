@@ -32,6 +32,28 @@ const clearTokens = () => {
   localStorage.removeItem('fp_user');
 };
 
+// ─── Error Formatting ──────────────────────────────────────────────────────
+// Turns DRF's { errors: { field: ['msg'] } } payloads into one readable line.
+const formatErrors = (errors) => {
+  if (!errors) return null;
+  if (typeof errors === 'string') return errors;
+  if (Array.isArray(errors)) return errors.map(formatErrors).filter(Boolean).join(' ');
+  if (errors.detail) return formatErrors(errors.detail);
+  return Object.entries(errors)
+    .map(([field, msg]) => {
+      const text = formatErrors(msg);
+      if (field === 'non_field_errors') return text;
+      return `${field.replace(/_/g, ' ')}: ${text}`;
+    })
+    .filter(Boolean)
+    .join(' · ');
+};
+
+const forceLogout = () => {
+  clearTokens();
+  window.location.href = '/';
+};
+
 // ─── Core Fetch Wrapper ────────────────────────────────────────────────────
 async function apiFetch(endpoint, options = {}) {
   const url   = `${API_BASE}/${endpoint}`.replace(/([^:])\/\//g, '$1/');
@@ -45,8 +67,10 @@ async function apiFetch(endpoint, options = {}) {
 
   let response = await fetch(url, { ...options, headers });
 
-  // Auto-refresh JWT if 401
-  if (response.status === 401) {
+  // Auto-refresh JWT if 401 (never for the login call itself: a 401 there just
+  // means the credentials were wrong and must be reported to the form).
+  const isAuthAttempt = endpoint.startsWith('auth/login');
+  if (response.status === 401 && !isAuthAttempt) {
     const refreshToken = getRefreshToken();
     if (refreshToken) {
       try {
@@ -62,25 +86,23 @@ async function apiFetch(endpoint, options = {}) {
           const retryHeaders = { ...headers, Authorization: `Bearer ${data.access}` };
           response = await fetch(url, { ...options, headers: retryHeaders });
         } else {
-          clearTokens();
-          window.location.href = '/';
-          return;
+          forceLogout();
+          throw new Error('Your session has expired. Please sign in again.');
         }
-      } catch {
-        clearTokens();
-        window.location.href = '/';
-        return;
+      } catch (err) {
+        if (err.message.startsWith('Your session')) throw err;
+        forceLogout();
+        throw new Error('Your session has expired. Please sign in again.');
       }
     } else {
-      clearTokens();
-      window.location.href = '/';
-      return;
+      forceLogout();
+      throw new Error('Your session has expired. Please sign in again.');
     }
   }
 
   if (!response.ok) {
     const errData = await response.json().catch(() => ({}));
-    const message = errData?.errors?.detail || errData?.detail || `HTTP ${response.status}`;
+    const message = formatErrors(errData?.errors) || formatErrors(errData?.detail) || `Request failed (HTTP ${response.status})`;
     throw new Error(message);
   }
 
@@ -125,6 +147,12 @@ export const authAPI = {
       body:   JSON.stringify(data),
     }),
 
+  updateUser: (id, data) =>
+    apiFetch(`auth/users/${id}/`, {
+      method: 'PATCH',
+      body:   JSON.stringify(data),
+    }),
+
   deleteUser: (id) =>
     apiFetch(`auth/users/${id}/`, { method: 'DELETE' }),
 };
@@ -142,6 +170,7 @@ export const expensesAPI = {
     list:     (params = '') => apiFetch(`expenses/reimbursements/?${params}`),
     create:   (data)        => apiFetch('expenses/reimbursements/', { method: 'POST', body: JSON.stringify(data) }),
     approve:  (id)          => apiFetch(`expenses/reimbursements/${id}/approve/`, { method: 'POST', body: JSON.stringify({}) }),
+    reject:   (id)          => apiFetch(`expenses/reimbursements/${id}/reject/`,  { method: 'POST', body: JSON.stringify({}) }),
     markPaid: (id, paidDate)=> apiFetch(`expenses/reimbursements/${id}/mark_paid/`, { method: 'POST', body: JSON.stringify({ paid_date: paidDate }) }),
   },
 };
@@ -151,6 +180,7 @@ export const procurementAPI = {
   list:             (params = '') => apiFetch(`procurement/?${params}`),
   create:           (data)        => apiFetch('procurement/', { method: 'POST', body: JSON.stringify(data) }),
   approve:          (id)          => apiFetch(`procurement/${id}/approve/`, { method: 'POST', body: JSON.stringify({}) }),
+  reject:           (id)          => apiFetch(`procurement/${id}/reject/`,  { method: 'POST', body: JSON.stringify({}) }),
   updateFulfillment:(id, status)  => apiFetch(`procurement/${id}/update_fulfillment/`, { method: 'POST', body: JSON.stringify({ fulfillment_status: status }) }),
 
   vendorInvoices: {
@@ -190,7 +220,6 @@ export const budgetingAPI = {
 // ─── Audit API ─────────────────────────────────────────────────────────────
 export const auditAPI = {
   list:   (params = '') => apiFetch(`audit-logs/?${params}`),
-  create: (data)        => apiFetch('audit-logs/create/', { method: 'POST', body: JSON.stringify(data) }),
 };
 
 // ─── Export token helpers ──────────────────────────────────────────────────

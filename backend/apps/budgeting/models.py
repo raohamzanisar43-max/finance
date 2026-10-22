@@ -1,6 +1,8 @@
 """Finance Portal — Budgeting Service Models"""
 from django.db import models
 
+from apps.common.helpers import next_ref_id
+
 
 class Budget(models.Model):
     TYPE_CHOICES = [
@@ -29,6 +31,5 @@ class Budget(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
-            count = Budget.objects.count() + 1
-            self.ref_id = f'BGD-{count:02d}'
+            self.ref_id = next_ref_id(Budget, 'BGD', 1, 2)
         super().save(*args, **kwargs)

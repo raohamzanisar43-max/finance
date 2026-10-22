@@ -3,7 +3,8 @@
  * Fetches all data from the Django DRF backend.
  * Falls back gracefully with error states and loading indicators.
  */
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { useAuth } from './AuthContext';
 import {
   expensesAPI,
   procurementAPI,
@@ -17,7 +18,7 @@ const FinanceContext = createContext(null);
 
 // Static reference data (not stored in backend — just config)
 const DEPARTMENTS = ['Engineering', 'Product', 'Marketing', 'Sales', 'Operations', 'HR', 'Finance'];
-const LOCATIONS   = [ 'Islamabad'];
+const LOCATIONS   = ['Islamabad', 'Lahore', 'Karachi', 'London', 'New York', 'San Francisco (HQ)'];
 const CATEGORIES  = [
   'Software Licenses', 'Hardware & Equipment', 'Travel & Lodging',
   'Office Supplies', 'Client Entertainment', 'Events & Conferences',
@@ -129,16 +130,32 @@ const normalizeBudget = (b) => ({
 });
 
 const normalizeAuditLog = (a) => ({
-  id:        a.id || a.log_id,
-  role:      a.actor_role || a.role || 'System',
+  id:        a.ref_id || String(a.id),
+  role:      a.role || 'System',
+  user:      a.user_email || '',
   action:    a.action,
-  detail:    a.detail || a.description || '',
-  timestamp: a.timestamp || a.created_at || '',
+  detail:    a.detail || '',
+  timestamp: a.timestamp ? a.timestamp.replace('T', ' ').substring(0, 19) : '',
   _pk:       a.id,
 });
 
+const fmtMoney = (n) => `$${Number(n).toLocaleString()}`;
 
 export const FinanceProvider = ({ children }) => {
+  const { user } = useAuth();
+  const userRole = user?.role || 'staff';
+  const canViewAudit = ['manager', 'cfo', 'admin'].includes(userRole);
+
+  // ── Toast notifications ───────────────────────────────────────────────────
+  const [toasts, setToasts] = useState([]);
+  const toastId = useRef(0);
+  const dismissToast = useCallback((id) => setToasts(prev => prev.filter(t => t.id !== id)), []);
+  const notify = useCallback((type, message) => {
+    const id = ++toastId.current;
+    setToasts(prev => [...prev, { id, type, message }]);
+    setTimeout(() => dismissToast(id), type === 'error' ? 6000 : 3500);
+  }, [dismissToast]);
+
   // ── Loading & Error State ─────────────────────────────────────────────────
   const [isLoading,  setIsLoading]  = useState(true);
   const [loadError,  setLoadError]  = useState(null);
@@ -154,68 +171,79 @@ export const FinanceProvider = ({ children }) => {
   const [budgets,         setBudgets]         = useState([]);
   const [auditLogs,       setAuditLogs]       = useState([]);
 
+  // ── Fetch helpers ─────────────────────────────────────────────────────────
+  const unwrap = (result) =>
+    result.status === 'fulfilled' ? (result.value?.results || result.value || []) : [];
+
+  const refreshAuditLogs = useCallback(async () => {
+    if (!canViewAudit) return;
+    try {
+      const data = await auditAPI.list();
+      setAuditLogs((data?.results || data || []).map(normalizeAuditLog));
+    } catch {
+      /* the audit trail is informational; never block the UI on it */
+    }
+  }, [canViewAudit]);
+
   // ── Fetch all data on mount ────────────────────────────────────────────────
   const fetchAll = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
-    try {
-      const [
-        expRes, reimRes, prcRes, viRes,
-        payRes, projRes, ciRes, budRes, audRes
-      ] = await Promise.allSettled([
-        expensesAPI.list(),
-        expensesAPI.reimbursements.list(),
-        procurementAPI.list(),
-        procurementAPI.vendorInvoices.list(),
-        payrollAPI.list(),
-        projectsAPI.list(),
-        projectsAPI.clientInvoices.list(),
-        budgetingAPI.list(),
-        auditAPI.list(),
-      ]);
+    const results = await Promise.allSettled([
+      expensesAPI.list(),
+      expensesAPI.reimbursements.list(),
+      procurementAPI.list(),
+      procurementAPI.vendorInvoices.list(),
+      payrollAPI.list(),
+      projectsAPI.list(),
+      projectsAPI.clientInvoices.list(),
+      budgetingAPI.list(),
+      canViewAudit ? auditAPI.list() : Promise.resolve([]),
+    ]);
+    const [expRes, reimRes, prcRes, viRes, payRes, projRes, ciRes, budRes, audRes] = results;
 
-      const getValue = (result) => result.status === 'fulfilled' ? (result.value?.results || result.value || []) : [];
+    setExpenses(unwrap(expRes).map(normalizeExpense));
+    setReimbursements(unwrap(reimRes).map(normalizeReimbursement));
+    setProcurement(unwrap(prcRes).map(normalizeProcurement));
+    setVendorInvoices(unwrap(viRes).map(normalizeVendorInvoice));
+    setPayroll(unwrap(payRes).map(normalizePayroll));
+    setProjects(unwrap(projRes).map(normalizeProject));
+    setClientInvoices(unwrap(ciRes).map(normalizeClientInvoice));
+    setBudgets(unwrap(budRes).map(normalizeBudget));
+    setAuditLogs(unwrap(audRes).map(normalizeAuditLog));
 
-      setExpenses(getValue(expRes).map(normalizeExpense));
-      setReimbursements(getValue(reimRes).map(normalizeReimbursement));
-      setProcurement(getValue(prcRes).map(normalizeProcurement));
-      setVendorInvoices(getValue(viRes).map(normalizeVendorInvoice));
-      setPayroll(getValue(payRes).map(normalizePayroll));
-      setProjects(getValue(projRes).map(normalizeProject));
-      setClientInvoices(getValue(ciRes).map(normalizeClientInvoice));
-      setBudgets(getValue(budRes).map(normalizeBudget));
-      setAuditLogs(getValue(audRes).map(normalizeAuditLog));
-
-    } catch (err) {
-      setLoadError(err.message || 'Failed to load data from server.');
-    } finally {
-      setIsLoading(false);
+    // Surface a banner only when the core ledgers failed, not for optional ones.
+    const failed = [expRes, reimRes, prcRes, projRes].filter(r => r.status === 'rejected');
+    if (failed.length === 4) {
+      setLoadError(failed[0].reason?.message || 'Failed to load data from the server.');
     }
-  }, []);
+    setIsLoading(false);
+  }, [canViewAudit]);
 
   useEffect(() => {
     fetchAll();
   }, [fetchAll]);
 
-  // ── Log Audit Entry ────────────────────────────────────────────────────────
-  const logAudit = useCallback(async (action, detail, role = 'Finance Staff') => {
+  /**
+   * Run a mutation: on success refresh the (server-written) audit trail and
+   * optionally toast; on failure toast the server's message and return
+   * undefined so callers can keep their form open.
+   */
+  const guard = useCallback(async (fn, successMessage) => {
     try {
-      const result = await auditAPI.create({ action, detail, actor_role: role });
-      if (result) {
-        setAuditLogs(prev => [normalizeAuditLog(result), ...prev]);
-      }
-    } catch {
-      // Non-critical — don't fail on audit errors
-      const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
-      setAuditLogs(prev => [{
-        id: `AUD-${Date.now()}`, role, action, detail, timestamp: now
-      }, ...prev]);
+      const result = await fn();
+      if (successMessage) notify('success', successMessage);
+      refreshAuditLogs();
+      return result ?? true;
+    } catch (err) {
+      notify('error', err.message || 'Something went wrong. Please try again.');
+      return undefined;
     }
-  }, []);
+  }, [notify, refreshAuditLogs]);
 
   // ── Expenses ──────────────────────────────────────────────────────────────
-  const addExpense = useCallback(async (data) => {
-    const payload = {
+  const addExpense = useCallback((data) => guard(async () => {
+    const result = await expensesAPI.create({
       category:    data.category,
       description: data.description,
       amount:      data.amount,
@@ -224,32 +252,24 @@ export const FinanceProvider = ({ children }) => {
       project:     data.project || '',
       receipt:     data.receipt || '',
       notes:       data.notes || '',
-    };
-    const result = await expensesAPI.create(payload);
+    });
     setExpenses(prev => [normalizeExpense(result), ...prev]);
-    logAudit('Created Expense', `Logged expense ${result.ref_id} for ${data.category} ($${Number(data.amount).toLocaleString()})`);
     return result;
-  }, [logAudit]);
+  }, 'Expense submitted for approval'), [guard]);
 
-  const approveExpense = useCallback(async (id) => {
+  const decideExpense = useCallback((id, action, message) => guard(async () => {
     const exp = expenses.find(e => e.id === id);
     if (!exp) return;
-    const result = await expensesAPI.approve(exp._pk);
+    const result = await expensesAPI[action](exp._pk);
     setExpenses(prev => prev.map(e => e.id === id ? normalizeExpense(result) : e));
-    logAudit('Approved Expense', `Approved expense ${id}`);
-  }, [expenses, logAudit]);
+  }, message), [expenses, guard]);
 
-  const rejectExpense = useCallback(async (id) => {
-    const exp = expenses.find(e => e.id === id);
-    if (!exp) return;
-    const result = await expensesAPI.reject(exp._pk);
-    setExpenses(prev => prev.map(e => e.id === id ? normalizeExpense(result) : e));
-    logAudit('Rejected Expense', `Rejected expense ${id}`);
-  }, [expenses, logAudit]);
+  const approveExpense = useCallback((id) => decideExpense(id, 'approve', `Expense ${id} approved`), [decideExpense]);
+  const rejectExpense  = useCallback((id) => decideExpense(id, 'reject',  `Expense ${id} rejected`), [decideExpense]);
 
   // ── Reimbursements ────────────────────────────────────────────────────────
-  const addReimbursement = useCallback(async (data) => {
-    const payload = {
+  const addReimbursement = useCallback((data) => guard(async () => {
+    const result = await expensesAPI.reimbursements.create({
       employee_name: data.employeeName,
       amount:        data.amount,
       reason:        data.reason,
@@ -257,32 +277,27 @@ export const FinanceProvider = ({ children }) => {
       department:    data.department || '',
       location:      data.location || '',
       notes:         data.notes || '',
-    };
-    const result = await expensesAPI.reimbursements.create(payload);
+    });
     setReimbursements(prev => [normalizeReimbursement(result), ...prev]);
-    logAudit('Created Reimbursement Claim', `Logged reimbursement ${result.ref_id} for ${data.employeeName} ($${Number(data.amount).toLocaleString()})`);
     return result;
-  }, [logAudit]);
+  }, 'Reimbursement claim submitted'), [guard]);
 
-  const approveReimbursement = useCallback(async (id) => {
+  const decideReimbursement = useCallback((id, action, message, ...args) => guard(async () => {
     const rmb = reimbursements.find(r => r.id === id);
     if (!rmb) return;
-    const result = await expensesAPI.reimbursements.approve(rmb._pk);
+    const result = await expensesAPI.reimbursements[action](rmb._pk, ...args);
     setReimbursements(prev => prev.map(r => r.id === id ? normalizeReimbursement(result) : r));
-    logAudit('Approved Reimbursement', `CFO approved reimbursement claim ${id}`);
-  }, [reimbursements, logAudit]);
+  }, message), [reimbursements, guard]);
 
-  const markReimbursementPaid = useCallback(async (id, paidDate) => {
-    const rmb = reimbursements.find(r => r.id === id);
-    if (!rmb) return;
-    const result = await expensesAPI.reimbursements.markPaid(rmb._pk, paidDate || new Date().toISOString().split('T')[0]);
-    setReimbursements(prev => prev.map(r => r.id === id ? normalizeReimbursement(result) : r));
-    logAudit('Paid Reimbursement', `Finance staff marked reimbursement ${id} as Paid`);
-  }, [reimbursements, logAudit]);
+  const approveReimbursement = useCallback((id) => decideReimbursement(id, 'approve', `Reimbursement ${id} approved`), [decideReimbursement]);
+  const rejectReimbursement  = useCallback((id) => decideReimbursement(id, 'reject',  `Reimbursement ${id} rejected`), [decideReimbursement]);
+  const markReimbursementPaid = useCallback((id, paidDate) =>
+    decideReimbursement(id, 'markPaid', `Reimbursement ${id} marked as paid`,
+      paidDate || new Date().toISOString().split('T')[0]), [decideReimbursement]);
 
   // ── Procurement ───────────────────────────────────────────────────────────
-  const addProcurement = useCallback(async (data) => {
-    const payload = {
+  const addProcurement = useCallback((data) => guard(async () => {
+    const result = await procurementAPI.create({
       item:           data.item,
       vendor:         data.vendor,
       estimated_cost: data.estimatedCost,
@@ -290,113 +305,110 @@ export const FinanceProvider = ({ children }) => {
       location:       data.location || '',
       project:        data.project || '',
       notes:          data.notes || '',
-    };
-    const result = await procurementAPI.create(payload);
+    });
     setProcurement(prev => [normalizeProcurement(result), ...prev]);
-    logAudit('Created Purchase Request', `Raised procurement request ${result.ref_id} for ${data.item} ($${Number(data.estimatedCost).toLocaleString()})`);
     return result;
-  }, [logAudit]);
+  }, 'Purchase request submitted'), [guard]);
 
-  const approveProcurement = useCallback(async (id) => {
+  const updateProcurement = useCallback((id, message, call) => guard(async () => {
     const prc = procurement.find(p => p.id === id);
     if (!prc) return;
-    const result = await procurementAPI.approve(prc._pk);
+    const result = await call(prc._pk);
     setProcurement(prev => prev.map(p => p.id === id ? normalizeProcurement(result) : p));
-    logAudit('Approved Procurement', `CFO approved purchase request ${id}`);
-  }, [procurement, logAudit]);
+  }, message), [procurement, guard]);
 
-  const updateProcurementFulfillment = useCallback(async (id, fulfillmentStatus) => {
-    const prc = procurement.find(p => p.id === id);
-    if (!prc) return;
-    const result = await procurementAPI.updateFulfillment(prc._pk, fulfillmentStatus);
-    setProcurement(prev => prev.map(p => p.id === id ? normalizeProcurement(result) : p));
-    logAudit('Updated Procurement Status', `Fulfillment for ${id} set to ${fulfillmentStatus}`);
-  }, [procurement, logAudit]);
+  const approveProcurement = useCallback((id) =>
+    updateProcurement(id, `Purchase request ${id} approved`, procurementAPI.approve), [updateProcurement]);
+  const rejectProcurement = useCallback((id) =>
+    updateProcurement(id, `Purchase request ${id} rejected`, procurementAPI.reject), [updateProcurement]);
+  const updateProcurementFulfillment = useCallback((id, fulfillmentStatus) =>
+    updateProcurement(id, `${id} marked ${fulfillmentStatus}`,
+      (pk) => procurementAPI.updateFulfillment(pk, fulfillmentStatus)), [updateProcurement]);
 
   // ── Vendor Invoices ───────────────────────────────────────────────────────
-  const addVendorInvoice = useCallback(async (data) => {
-    const payload = {
-      vendor_name:             data.vendorName,
-      amount:                  data.amount,
-      due_date:                data.dueDate || '',
-      linked_procurement_ref:  data.linkedProcurementId || '',
-      description:             data.description || '',
-    };
-    const result = await procurementAPI.vendorInvoices.create(payload);
+  const addVendorInvoice = useCallback((data) => guard(async () => {
+    const result = await procurementAPI.vendorInvoices.create({
+      vendor_name:            data.vendorName,
+      amount:                 data.amount,
+      due_date:               data.dueDate || '',
+      linked_procurement_ref: data.linkedProcurementId || '',
+      description:            data.description || '',
+    });
     setVendorInvoices(prev => [normalizeVendorInvoice(result), ...prev]);
-    logAudit('Logged Vendor Invoice', `Recorded invoice ${result.ref_id} from ${data.vendorName} ($${Number(data.amount).toLocaleString()})`);
     return result;
-  }, [logAudit]);
+  }, 'Vendor invoice recorded'), [guard]);
 
-  const markVendorInvoicePaid = useCallback(async (id) => {
+  const markVendorInvoicePaid = useCallback((id) => guard(async () => {
     const inv = vendorInvoices.find(i => i.id === id);
     if (!inv) return;
     const result = await procurementAPI.vendorInvoices.markPaid(inv._pk);
     setVendorInvoices(prev => prev.map(i => i.id === id ? normalizeVendorInvoice(result) : i));
-    logAudit('Paid Vendor Invoice', `Marked vendor invoice ${id} as Paid`);
-  }, [vendorInvoices, logAudit]);
+  }, `Invoice ${id} marked as paid`), [vendorInvoices, guard]);
 
   // ── Payroll ───────────────────────────────────────────────────────────────
-  const addPayrollEntry = useCallback(async (data) => {
-    const payload = {
+  const addPayrollEntry = useCallback((data) => guard(async () => {
+    const result = await payrollAPI.create({
       employee_name: data.employeeName,
       department:    data.department || '',
       location:      data.location || '',
       gross_salary:  data.grossSalary,
       pay_period:    data.payPeriod || 'Current Month',
       designation:   data.designation || '',
-    };
-    const result = await payrollAPI.create(payload);
+    });
     setPayroll(prev => [normalizePayroll(result), ...prev]);
-    logAudit('Added Payroll Entry', `Added payroll entry for ${data.employeeName} ($${Number(data.grossSalary).toLocaleString()})`);
     return result;
-  }, [logAudit]);
+  }, 'Payroll entry added'), [guard]);
 
   // ── Projects ──────────────────────────────────────────────────────────────
-  const addProject = useCallback(async (data) => {
-    const payload = {
+  const addProject = useCallback((data) => guard(async () => {
+    const result = await projectsAPI.create({
       name:          data.name,
       department:    data.department || '',
       location:      data.location || '',
       target_budget: data.targetBudget,
       start_date:    data.startDate || new Date().toISOString().split('T')[0],
       description:   data.description || '',
-    };
-    const result = await projectsAPI.create(payload);
+    });
     setProjects(prev => [...prev, normalizeProject(result)]);
-    logAudit('Created Project', `Started new internal project ${data.name}`);
     return result;
-  }, [logAudit]);
+  }, 'Project created'), [guard]);
 
-  const updateProjectStatus = useCallback(async (id, newStatus) => {
+  const updateProjectStatus = useCallback((id, newStatus) => guard(async () => {
     const proj = projects.find(p => p.id === id);
     if (!proj) return;
     const result = await projectsAPI.updateStatus(proj._pk, newStatus);
     setProjects(prev => prev.map(p => p.id === id ? normalizeProject(result) : p));
-    logAudit('Updated Project Status', `Set project ${id} status to ${newStatus}`);
-  }, [projects, logAudit]);
+  }, `Project ${id} set to ${newStatus}`), [projects, guard]);
 
   // ── Client Invoices ───────────────────────────────────────────────────────
-  const addClientInvoice = useCallback(async (data) => {
-    const payload = {
+  const addClientInvoice = useCallback((data) => guard(async () => {
+    const result = await projectsAPI.clientInvoices.create({
       client_name:    data.clientName,
       amount:         data.amount,
       payment_date:   data.paymentDate || new Date().toISOString().split('T')[0],
       linked_project: data.linkedProject || '',
       notes:          data.notes || '',
-    };
-    const result = await projectsAPI.clientInvoices.create(payload);
+    });
     setClientInvoices(prev => [normalizeClientInvoice(result), ...prev]);
-    logAudit('Logged Client Revenue', `Recorded payment of $${Number(data.amount).toLocaleString()} received from ${data.clientName}`);
     return result;
-  }, [logAudit]);
+  }, `Revenue of ${fmtMoney(data.amount)} recorded`), [guard]);
 
   // ── Budgets ───────────────────────────────────────────────────────────────
-  const setBudgetAmount = useCallback(async (id, newAmount) => {
+  const addBudget = useCallback((data) => guard(async () => {
+    const result = await budgetingAPI.create({
+      budget_type: data.type,
+      name:        data.name,
+      amount:      data.amount,
+      fiscal_year: data.fiscalYear || String(new Date().getFullYear()),
+    });
+    setBudgets(prev => [...prev, normalizeBudget(result)]);
+    return result;
+  }, 'Budget created'), [guard]);
+
+  const setBudgetAmount = useCallback((id, newAmount) => guard(async () => {
     const result = await budgetingAPI.updateAmount(id, newAmount);
     setBudgets(prev => prev.map(b => b.id === id ? normalizeBudget(result) : b));
-    logAudit('Updated Budget', `Adjusted budget ${id} limit to $${Number(newAmount).toLocaleString()}`);
-  }, [logAudit]);
+  }, 'Budget updated'), [guard]);
 
   // ── Derived KPIs ──────────────────────────────────────────────────────────
   const totalRevenue           = clientInvoices.reduce((acc, c) => acc + c.amount, 0);
@@ -430,6 +442,10 @@ export const FinanceProvider = ({ children }) => {
       isLoading,
       loadError,
       refreshData: fetchAll,
+      userRole,
+      toasts,
+      dismissToast,
+      notify,
 
       // Data
       expenses,
@@ -459,9 +475,11 @@ export const FinanceProvider = ({ children }) => {
       rejectExpense,
       addReimbursement,
       approveReimbursement,
+      rejectReimbursement,
       markReimbursementPaid,
       addProcurement,
       approveProcurement,
+      rejectProcurement,
       updateProcurementFulfillment,
       addVendorInvoice,
       markVendorInvoicePaid,
@@ -470,6 +488,7 @@ export const FinanceProvider = ({ children }) => {
       updateProjectStatus,
       addClientInvoice,
       setBudgetAmount,
+      addBudget,
       resetData,
     }}>
       {children}

@@ -82,13 +82,15 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenAudit, onToggleMobileMen
 
         <div className="h-6 w-px bg-slate-200 mx-1 hidden sm:block" />
 
-        <button
-          onClick={onOpenAudit}
-          className="relative p-2 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
-          title="View Audit Trail Log"
-        >
-          <FileText className="w-[18px] h-[18px]" />
-        </button>
+        {['manager', 'cfo', 'admin'].includes(user?.role) && (
+          <button
+            onClick={onOpenAudit}
+            className="relative p-2 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
+            title="View Audit Trail Log"
+          >
+            <FileText className="w-[18px] h-[18px]" />
+          </button>
+        )}
 
         <button
           onClick={() => setActiveTab('expenses')}

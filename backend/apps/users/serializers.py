@@ -1,7 +1,8 @@
-"""Finance Portal — Auth Service Serializers"""
+"""Finance Portal — Auth Serializers"""
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
-from django.contrib.auth import authenticate
+
 from .models import FinanceUser
 
 
@@ -18,6 +19,8 @@ class FinanceTokenObtainPairSerializer(TokenObtainPairSerializer):
         return token
 
     def validate(self, attrs):
+        # Emails are stored lower-cased; don't make users remember their casing.
+        attrs['email'] = attrs.get('email', '').strip().lower()
         data = super().validate(attrs)
         # Attach user data to the response body too
         data['user'] = FinanceUserDetailSerializer(self.user).data
@@ -47,9 +50,21 @@ class FinanceUserCreateSerializer(serializers.ModelSerializer):
         model  = FinanceUser
         fields = ['email', 'first_name', 'last_name', 'role', 'department', 'password', 'password2']
 
+    def validate_email(self, value):
+        return value.lower()
+
     def validate(self, attrs):
         if attrs['password'] != attrs.pop('password2'):
             raise serializers.ValidationError({'password2': 'Passwords do not match.'})
+        candidate = FinanceUser(
+            email=attrs.get('email', ''),
+            first_name=attrs.get('first_name', ''),
+            last_name=attrs.get('last_name', ''),
+        )
+        try:
+            validate_password(attrs['password'], candidate)
+        except Exception as exc:
+            raise serializers.ValidationError({'password': list(getattr(exc, 'messages', [str(exc)]))})
         return attrs
 
     def create(self, validated_data):
@@ -57,9 +72,26 @@ class FinanceUserCreateSerializer(serializers.ModelSerializer):
 
 
 class FinanceUserUpdateSerializer(serializers.ModelSerializer):
+    """What a user may change about their own profile."""
     class Meta:
         model  = FinanceUser
         fields = ['first_name', 'last_name', 'department', 'avatar_url']
+
+
+class AdminUserUpdateSerializer(serializers.ModelSerializer):
+    """What an administrator may change about any account, including its access."""
+    class Meta:
+        model  = FinanceUser
+        fields = ['first_name', 'last_name', 'department', 'avatar_url', 'role', 'is_active']
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+        if request and self.instance and self.instance.pk == request.user.pk:
+            if attrs.get('role', self.instance.role) != 'admin':
+                raise serializers.ValidationError({'role': 'You cannot remove your own administrator role.'})
+            if not attrs.get('is_active', True):
+                raise serializers.ValidationError({'is_active': 'You cannot deactivate your own account.'})
+        return attrs
 
 
 class ChangePasswordSerializer(serializers.Serializer):
@@ -70,4 +102,11 @@ class ChangePasswordSerializer(serializers.Serializer):
         user = self.context['request'].user
         if not user.check_password(value):
             raise serializers.ValidationError('Current password is incorrect.')
+        return value
+
+    def validate_new_password(self, value):
+        try:
+            validate_password(value, self.context['request'].user)
+        except Exception as exc:
+            raise serializers.ValidationError(list(getattr(exc, 'messages', [str(exc)])))
         return value
