@@ -48,12 +48,14 @@ systemctl restart finance
 for i in $(seq 1 15); do
   if curl -fsS -H 'Host: finance.novulabs.net' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8070/api/health/ | grep -q healthy; then
     echo "Release $STAMP is live"
-    rm -f "$RELEASE"
-    # Keep the 10 most recent backups of each kind.
-    ls -1t "$BACKUPS"/db-*.sqlite3 2>/dev/null | tail -n +11 | xargs -r rm -f
-    ls -1t "$BACKUPS"/code-*.tgz 2>/dev/null | tail -n +11 | xargs -r rm -f
-    ls -1t "$BACKUPS"/media-*.tgz 2>/dev/null | tail -n +11 | xargs -r rm -f
+    # The release is healthy: from here on nothing may trigger a rollback.
     trap - ERR
+    set +e
+    rm -f "$RELEASE"
+    # Keep the 10 most recent backups of each kind (missing files are fine).
+    for pattern in 'db-2*.sqlite3' 'code-*.tgz' 'media-*.tgz'; do
+      ls -1t "$BACKUPS"/$pattern 2>/dev/null | tail -n +11 | xargs -r rm -f
+    done
     exit 0
   fi
   sleep 2
