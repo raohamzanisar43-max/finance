@@ -30,6 +30,7 @@ import {
   Table,
   TableHead,
   TableBody,
+  TableFooter,
   TableRow,
   TableHeader,
   TableCell,
@@ -119,6 +120,9 @@ export const ExpensesView = () => {
     setIsModalOpen(false);
     setFormData(emptyForm());
   };
+
+  const sumBy = (rows, predicate = () => true) =>
+    rows.filter(predicate).reduce((acc, e) => acc + Number(e.amount || 0), 0);
 
   const filteredExpenses = expenses.filter(exp => {
     const matchesCategory = filterCategory === 'All' || exp.category === filterCategory;
@@ -349,6 +353,27 @@ export const ExpensesView = () => {
               ))
             )}
           </TableBody>
+          {filteredExpenses.length > 0 && (
+            <TableFooter>
+              <tr>
+                <td colSpan={4} className="py-3.5 px-4 uppercase tracking-wide text-xs">
+                  Total ({filteredExpenses.length} {filteredExpenses.length === 1 ? 'record' : 'records'})
+                </td>
+                <td className="py-3.5 px-4 font-mono text-base whitespace-nowrap">
+                  {formatPKR(sumBy(filteredExpenses))}
+                </td>
+                <td colSpan={6} className="py-3.5 px-4 text-[11px] font-bold text-slate-600">
+                  <span className="text-emerald-700">Approved {formatPKR(sumBy(filteredExpenses, e => e.status === 'Approved'))}</span>
+                  {' · '}
+                  <span className="text-amber-700">Pending {formatPKR(sumBy(filteredExpenses, e => e.status === 'Pending'))}</span>
+                  {' · '}
+                  <span className="text-rose-700">Rejected {formatPKR(sumBy(filteredExpenses, e => e.status === 'Rejected'))}</span>
+                  {' · '}
+                  <span className="text-slate-700">Not paid {formatPKR(sumBy(filteredExpenses, e => Boolean(e.nonPaymentMode)))}</span>
+                </td>
+              </tr>
+            </TableFooter>
+          )}
         </Table>
       </TableContainer>
 

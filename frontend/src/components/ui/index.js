@@ -10,6 +10,7 @@ export {
   TableContainer,
   TableHead,
   TableBody,
+  TableFooter,
   TableRow,
   TableHeader,
   TableCell,

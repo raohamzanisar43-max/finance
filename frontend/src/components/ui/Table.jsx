@@ -56,6 +56,17 @@ export const TableHeader = ({
   );
 };
 
+export const TableFooter = ({ children, className = '', ...props }) => {
+  return (
+    <tfoot
+      className={`bg-slate-100 border-t-2 border-slate-300 text-sm font-extrabold text-slate-900 ${className}`}
+      {...props}
+    >
+      {children}
+    </tfoot>
+  );
+};
+
 export const TableBody = ({ children, className = '', ...props }) => {
   return (
     <tbody className={`divide-y divide-slate-100 ${className}`} {...props}>

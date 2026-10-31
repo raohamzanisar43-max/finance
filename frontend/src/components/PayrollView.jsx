@@ -177,6 +177,31 @@ export const PayrollView = () => {
                 </tr>
               ))}
             </tbody>
+            {payroll.length > 0 && (
+              <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-extrabold text-slate-900">
+                <tr>
+                  <td colSpan={3} className="py-3.5 px-4 uppercase tracking-wide text-xs">
+                    Grand Total ({payroll.length} {payroll.length === 1 ? 'employee' : 'employees'})
+                  </td>
+                  <td className="py-3.5 px-4 amount-mono text-base text-emerald-700 whitespace-nowrap">
+                    {formatPKR(payroll.reduce((a, p) => a + p.grossSalary, 0))}
+                  </td>
+                  <td className="py-3.5 px-4 amount-mono text-rose-700 whitespace-nowrap">
+                    {formatPKR(payroll.reduce((a, p) => a + p.taxDeducted + p.otherDeductions, 0))}
+                  </td>
+                  <td className="py-3.5 px-4 amount-mono text-base whitespace-nowrap">
+                    {formatPKR(payroll.reduce((a, p) => a + p.netSalary, 0))}
+                  </td>
+                  <td colSpan={4} className="py-3.5 px-4 text-[11px] font-bold text-slate-600">
+                    <span className="text-emerald-700">Paid {formatPKR(payroll.filter(p => p.paymentStatus === 'Paid').reduce((a, p) => a + p.netSalary, 0))}</span>
+                    {' · '}
+                    <span className="text-amber-700">Unpaid {formatPKR(payroll.filter(p => p.paymentStatus !== 'Paid').reduce((a, p) => a + p.netSalary, 0))}</span>
+                    {' · '}
+                    <span className="text-slate-600">Extra expenses {formatPKR(payroll.reduce((a, p) => a + p.extraExpenses, 0))}</span>
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>
