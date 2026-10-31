@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
+import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
@@ -44,6 +45,7 @@ export const ReimbursementsView = () => {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [payModalId, setPayModalId] = useState(null);
+  const [proofCounts, reloadProofs] = useAttachmentCounts('reimbursement');
   const [paidDateInput, setPaidDateInput] = useState(new Date().toISOString().split('T')[0]);
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState(null);
 
@@ -186,6 +188,16 @@ export const ReimbursementsView = () => {
                   </TableCell>
                   <TableCell className="font-mono text-xs text-slate-600 font-medium">
                     {rmb.paidDate || '—'}
+                    <div className="mt-1">
+                      <AttachmentsButton
+                        recordType="reimbursement"
+                        recordId={rmb._pk}
+                        title={`${rmb.id} · ${rmb.employeeName}`}
+                        count={proofCounts[rmb._pk] || 0}
+                        defaultKind="Payment Slip"
+                        onChange={reloadProofs}
+                      />
+                    </div>
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">

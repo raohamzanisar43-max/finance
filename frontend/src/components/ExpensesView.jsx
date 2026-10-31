@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
+import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { ExportButton } from './ExportButton';
+import { attachmentsAPI } from '../services/api';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
@@ -47,8 +49,10 @@ export const ExpensesView = () => {
     userRole,
     addExpense,
     approveExpense,
-    rejectExpense
+    rejectExpense,
+    notify
   } = useFinance();
+  const [proofCounts, reloadProofs] = useAttachmentCounts('expense');
 
   const [filterCategory, setFilterCategory] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
@@ -77,7 +81,8 @@ export const ExpensesView = () => {
     department: departments[0] || 'Engineering',
     location: locations[0] || 'Islamabad',
     project: '',
-    receipt: ''
+    receipt: '',
+    receiptFile: null
   });
   const [formData, setFormData] = useState(emptyForm);
 
@@ -95,14 +100,7 @@ export const ExpensesView = () => {
   };
 
   const handleReceiptUpload = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData(prev => ({ ...prev, receipt: reader.result }));
-      };
-      reader.readAsDataURL(file);
-    }
+    setFormData(prev => ({ ...prev, receiptFile: e.target.files[0] || null }));
   };
 
   const handleSubmit = async (e) => {
@@ -112,12 +110,18 @@ export const ExpensesView = () => {
       return;
     }
     // Keep the form open (and the data typed in) if the server rejects it.
-    const saved = await addExpense({
-      ...formData,
-      amount: Number(formData.amount),
-      receipt: formData.receipt || ''
-    });
+    const { receiptFile, ...expenseData } = formData;
+    const saved = await addExpense({ ...expenseData, amount: Number(formData.amount), receipt: '' });
     if (!saved) return;
+    // The receipt is stored as a private document on the new expense (not inside the row).
+    if (receiptFile && saved.id) {
+      try {
+        await attachmentsAPI.upload({ recordType: 'expense', recordId: saved.id, kind: 'Receipt', file: receiptFile });
+        reloadProofs();
+      } catch (err) {
+        notify('error', `Expense saved, but the receipt was not uploaded: ${err.message}`);
+      }
+    }
     setIsModalOpen(false);
     setFormData(emptyForm());
   };
@@ -324,9 +328,17 @@ export const ExpensesView = () => {
                         <Paperclip className="w-3.5 h-3.5" />
                         View Receipt
                       </button>
-                    ) : (
-                      <span className="text-xs text-slate-400">None</span>
-                    )}
+                    ) : null}
+                    <div className={exp.receipt ? 'mt-1' : ''}>
+                      <AttachmentsButton
+                        recordType="expense"
+                        recordId={exp._pk}
+                        title={`${exp.id} · ${exp.description}`}
+                        count={proofCounts[exp._pk] || 0}
+                        defaultKind="Receipt"
+                        onChange={reloadProofs}
+                      />
+                    </div>
                   </TableCell>
                   <TableCell>
                     <div className="space-y-1">
@@ -543,11 +555,11 @@ export const ExpensesView = () => {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 tracking-wide mb-1.5">
-              Attach Receipt Document (Image / PDF)
+              Attach Receipt / Payment Proof (Image / PDF, max 5 MB)
             </label>
             <input
               type="file"
-              accept="image/*,.pdf"
+              accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"
               onChange={handleReceiptUpload}
               className="w-full rounded-xl bg-white border border-slate-300 text-xs text-slate-700 p-2 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"
             />

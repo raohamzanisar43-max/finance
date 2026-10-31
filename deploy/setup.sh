@@ -14,7 +14,7 @@ apt-get install -y python3 python3-venv python3-pip nginx certbot python3-certbo
 id -u "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin "$APP_USER"
 
 mkdir -p "$APP_DIR"
-rsync -a --delete --exclude '.git' --exclude 'node_modules' --exclude 'db.sqlite3' --exclude '.env' \
+rsync -a --delete --exclude '.git' --exclude 'node_modules' --exclude 'db.sqlite3' --exclude 'media' --exclude '.env' \
   "$(dirname "$0")/../" "$APP_DIR/"
 
 python3 -m venv "$APP_DIR/venv"

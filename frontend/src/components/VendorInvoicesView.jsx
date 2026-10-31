@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
+import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
@@ -40,6 +41,7 @@ export const VendorInvoicesView = () => {
   } = useFinance();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [proofCounts, reloadProofs] = useAttachmentCounts('vendor-invoice');
   const [formData, setFormData] = useState({
     vendorName: '',
     amount: '',
@@ -147,6 +149,16 @@ export const VendorInvoicesView = () => {
                     <Badge variant={inv.status} dot>
                       {inv.status}
                     </Badge>
+                    <div className="mt-1">
+                      <AttachmentsButton
+                        recordType="vendor-invoice"
+                        recordId={inv._pk}
+                        title={`${inv.id} · ${inv.vendorName}`}
+                        count={proofCounts[inv._pk] || 0}
+                        defaultKind="Payment Slip"
+                        onChange={reloadProofs}
+                      />
+                    </div>
                   </TableCell>
                   <TableCell>
                     {inv.status !== 'Paid' && ['cfo', 'admin'].includes(userRole) && (

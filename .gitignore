@@ -38,4 +38,4 @@ env/
 staticfiles/
 *.log
 backend/logs/
-
+backend/media/

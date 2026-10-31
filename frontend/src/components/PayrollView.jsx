@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
+import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { ExportButton } from './ExportButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
@@ -58,6 +59,8 @@ export const PayrollView = () => {
   const rows = month === 'All' ? payroll : payroll.filter(p => p.payPeriod === month);
   const unpaidRows = rows.filter(p => p.paymentStatus !== 'Paid');
   const canPay = ['cfo', 'admin'].includes(userRole);
+  const canSeeProofs = ['manager', 'cfo', 'admin'].includes(userRole);
+  const [proofCounts, reloadProofs] = useAttachmentCounts('payroll', canSeeProofs);
   const monthLabel = month === 'All' ? 'All months' : month;
 
   const handleSubmit = async (e) => {
@@ -176,6 +179,18 @@ export const PayrollView = () => {
                   <td className="text-xs">
                     <p className="font-mono font-bold text-slate-800">{pay.chequeNumber || '—'}</p>
                     <p className="text-[10px] text-slate-500">{pay.chequeDate}</p>
+                    {canSeeProofs && (
+                      <div className="mt-1">
+                        <AttachmentsButton
+                          recordType="payroll"
+                          recordId={pay._pk}
+                          title={`${pay.employeeName} · ${pay.payPeriod}${pay.chequeNumber ? ` · Cheque ${pay.chequeNumber}` : ''}`}
+                          count={proofCounts[pay._pk] || 0}
+                          defaultKind="Cheque"
+                          onChange={reloadProofs}
+                        />
+                      </div>
+                    )}
                     <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
                       pay.payeeType === 'Stipend'
                         ? 'bg-violet-50 text-violet-700 border-violet-200'

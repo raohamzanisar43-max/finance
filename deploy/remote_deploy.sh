@@ -15,7 +15,12 @@ mkdir -p "$BACKUPS"
 if [ -f "$APP/backend/db.sqlite3" ]; then
   cp "$APP/backend/db.sqlite3" "$BACKUPS/db-$STAMP.sqlite3"
 fi
-tar czf "$BACKUPS/code-$STAMP.tgz" --exclude=db.sqlite3 --exclude=.env --exclude=staticfiles --exclude=__pycache__ -C "$APP" backend deploy
+tar czf "$BACKUPS/code-$STAMP.tgz" --exclude=db.sqlite3 --exclude=.env --exclude=staticfiles --exclude=media --exclude=__pycache__ -C "$APP" backend deploy
+# Uploaded payment proofs (cheque scans, Easypaisa/bank slips) are user data: never part of a release, always backed up.
+if [ -d "$APP/backend/media" ]; then
+  tar czf "$BACKUPS/media-$STAMP.tgz" -C "$APP/backend" media
+fi
+mkdir -p "$APP/backend/media"
 
 rollback() {
   echo "!! Deploy failed - rolling back to $STAMP" >&2
@@ -47,6 +52,7 @@ for i in $(seq 1 15); do
     # Keep the 10 most recent backups of each kind.
     ls -1t "$BACKUPS"/db-*.sqlite3 2>/dev/null | tail -n +11 | xargs -r rm -f
     ls -1t "$BACKUPS"/code-*.tgz 2>/dev/null | tail -n +11 | xargs -r rm -f
+    ls -1t "$BACKUPS"/media-*.tgz 2>/dev/null | tail -n +11 | xargs -r rm -f
     trap - ERR
     exit 0
   fi

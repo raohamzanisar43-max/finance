@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
+import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
@@ -37,6 +38,7 @@ export const ClientInvoicesView = () => {
   } = useFinance();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [proofCounts, reloadProofs] = useAttachmentCounts('client-invoice');
   const [formData, setFormData] = useState({
     clientName: '',
     amount: '',
@@ -133,6 +135,16 @@ export const ClientInvoicesView = () => {
                   <TableCell className="font-bold text-slate-900">{cli.clientName}</TableCell>
                   <TableCell className="font-mono text-emerald-700 font-extrabold text-base">
                     +{formatPKR(cli.amount)}
+                    <div className="mt-1">
+                      <AttachmentsButton
+                        recordType="client-invoice"
+                        recordId={cli._pk}
+                        title={`${cli.id} · ${cli.clientName}`}
+                        count={proofCounts[cli._pk] || 0}
+                        defaultKind="Bank Transfer"
+                        onChange={reloadProofs}
+                      />
+                    </div>
                   </TableCell>
                   <TableCell className="font-mono text-xs text-slate-700 font-bold">{cli.paymentDate}</TableCell>
                   <TableCell className="text-xs text-emerald-800 font-bold">{cli.linkedProject || 'General Client Revenue'}</TableCell>

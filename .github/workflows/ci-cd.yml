@@ -94,7 +94,7 @@ jobs:
       - name: Package release
         run: |
           tar czf release.tgz \
-            --exclude='__pycache__' --exclude='db.sqlite3' --exclude='.env' --exclude='staticfiles' \
+            --exclude='__pycache__' --exclude='db.sqlite3' --exclude='.env' --exclude='staticfiles' --exclude='media' \
             backend deploy
 
       - name: Upload and activate release

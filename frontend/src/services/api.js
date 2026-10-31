@@ -240,6 +240,24 @@ export const importAPI = {
   template: (dataset) => apiFetch(`import/${dataset}/template/`, { blob: true }),
 };
 
+// ─── Payment proofs & documents ────────────────────────────────────────────
+export const attachmentsAPI = {
+  list:   (recordType, recordId) => apiFetch(`attachments/?record_type=${recordType}&record_id=${recordId}`),
+  counts: (recordType)           => apiFetch(`attachments/counts/?record_type=${recordType}`),
+  file:   (id)                   => apiFetch(`attachments/${id}/file/`, { blob: true }),
+  remove: (id)                   => apiFetch(`attachments/${id}/`, { method: 'DELETE' }),
+  upload: ({ recordType, recordId, kind, reference, description, file }) => {
+    const body = new FormData();
+    body.append('record_type', recordType);
+    body.append('record_id', recordId);
+    body.append('kind', kind);
+    if (reference) body.append('reference', reference);
+    if (description) body.append('description', description);
+    body.append('file', file);
+    return apiFetch('attachments/', { method: 'POST', body });
+  },
+};
+
 // ─── Excel export ──────────────────────────────────────────────────────────
 export const exportAPI = {
   download: (dataset, period = '') =>

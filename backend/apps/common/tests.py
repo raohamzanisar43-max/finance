@@ -945,3 +945,102 @@ class MonthlyPayrollWorkflowTests(PortalTestCase):
         self.assertEqual(up('cfo', mark_paid='true').status_code, 201)
         entry = PayrollEntry.objects.get()
         self.assertEqual((entry.payment_status, entry.pay_period), ('Paid', 'September 2026'))
+
+
+import shutil
+import tempfile
+
+PNG = b'\x89PNG\r\n\x1a\n' + b'\x00' * 64
+JPG = b'\xff\xd8\xff\xe0' + b'\x00' * 64
+PDF = b'%PDF-1.4\n' + b'0' * 64
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix='finance-test-media-'))
+class PaymentProofTests(PortalTestCase):
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(settings.MEDIA_ROOT, ignore_errors=True)
+        super().tearDownClass()
+
+    def setUp(self):
+        self.expense = Expense.objects.create(category='Other', description='x', amount=Decimal('100'), department='Finance')
+        self.salary = PayrollEntry.objects.create(employee_name='A', designation='D', department='X',
+                                                  gross_salary=Decimal('1000'), pay_period='September 2026')
+
+    def upload(self, role, record_type, record_id, data=PNG, name='slip.png', **fields):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.as_role(role).post('/api/attachments/', {
+            'record_type': record_type, 'record_id': record_id, 'file': SimpleUploadedFile(name, data), **fields},
+            format='multipart')
+
+    def test_upload_image_and_pdf_then_list_and_download(self):
+        res = self.upload('staff', 'expense', self.expense.pk, kind='Easypaisa', reference='TXN-998877')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual((res.data['kind'], res.data['reference'], res.data['content_type']),
+                         ('Easypaisa', 'TXN-998877', 'image/png'))
+        self.assertEqual(self.upload('staff', 'expense', self.expense.pk, data=PDF, name='invoice.pdf',
+                                     kind='Invoice').status_code, 201)
+        listing = self.as_role('manager').get(f'/api/attachments/?record_type=expense&record_id={self.expense.pk}')
+        self.assertEqual(len(listing.data), 2)
+        file_res = self.as_role('manager').get(f'/api/attachments/{res.data["id"]}/file/')
+        self.assertEqual((file_res.status_code, file_res['Content-Type']), (200, 'image/png'))
+        self.assertIn('inline', file_res['Content-Disposition'])
+        self.assertEqual(b''.join(file_res.streaming_content), PNG)
+        self.assertEqual(self.as_role('staff').get('/api/attachments/counts/?record_type=expense').data,
+                         {str(self.expense.pk): 2})
+
+    def test_file_type_is_checked_by_content_not_extension(self):
+        # An executable renamed to .png, and a text file renamed to .pdf, are both refused.
+        self.assertEqual(self.upload('staff', 'expense', self.expense.pk, data=b'MZ\x90\x00' + b'0' * 50,
+                                     name='evil.png').status_code, 400)
+        self.assertEqual(self.upload('staff', 'expense', self.expense.pk, data=b'hello world, not a pdf',
+                                     name='notes.pdf').status_code, 400)
+        # A real JPEG with a wrong extension is accepted and stored under its true type.
+        res = self.upload('staff', 'expense', self.expense.pk, data=JPG, name='photo.png')
+        self.assertEqual((res.status_code, res.data['content_type']), (201, 'image/jpeg'))
+        self.assertTrue(res.data['original_name'].endswith('.jpg'))
+
+    def test_size_limit_empty_file_and_unknown_record(self):
+        self.assertEqual(self.upload('staff', 'expense', self.expense.pk, data=PNG + b'0' * (5 * 1024 * 1024)).status_code, 400)
+        self.assertEqual(self.upload('staff', 'expense', self.expense.pk, data=b'').status_code, 400)
+        self.assertEqual(self.upload('staff', 'expense', 999999).status_code, 404)
+        self.assertEqual(self.upload('staff', 'nonsense', 1).status_code, 400)
+
+    def test_path_traversal_in_filename_is_neutralised(self):
+        res = self.upload('staff', 'expense', self.expense.pk, name='../../etc/passwd.png')
+        self.assertEqual(res.status_code, 201)
+        self.assertNotIn('..', res.data['original_name'])
+        self.assertNotIn('/', res.data['original_name'])
+        from apps.attachments.models import Attachment
+        stored = Attachment.objects.get(pk=res.data['id']).file.name
+        self.assertTrue(stored.startswith('attachments/expense/') and '..' not in stored)
+
+    def test_salary_cheque_documents_are_manager_only(self):
+        self.assertEqual(self.upload('staff', 'payroll', self.salary.pk, kind='Cheque').status_code, 403)
+        res = self.upload('manager', 'payroll', self.salary.pk, kind='Cheque', reference='70378146')
+        self.assertEqual(res.status_code, 201, res.data)
+        url = f'/api/attachments/?record_type=payroll&record_id={self.salary.pk}'
+        self.assertEqual(self.as_role('staff').get(url).status_code, 403)
+        self.assertEqual(self.as_role('staff').get(f'/api/attachments/{res.data["id"]}/file/').status_code, 403)
+        self.assertEqual(self.as_role('staff').get('/api/attachments/counts/?record_type=payroll').data, {})
+        self.assertEqual(self.as_role('manager').get(f'/api/attachments/{res.data["id"]}/file/').status_code, 200)
+
+    def test_unauthenticated_access_is_rejected(self):
+        res = self.upload('staff', 'expense', self.expense.pk)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(f'/api/attachments/{res.data["id"]}/file/').status_code, 401)
+        self.assertEqual(self.client.get('/api/attachments/?record_type=expense&record_id=1').status_code, 401)
+        self.assertEqual(self.client.delete(f'/api/attachments/{res.data["id"]}/').status_code, 401)
+
+    def test_delete_rules_and_audit(self):
+        from apps.attachments.models import Attachment
+        mine = self.upload('staff', 'expense', self.expense.pk).data['id']
+        theirs = self.upload('manager', 'expense', self.expense.pk).data['id']
+        self.assertEqual(self.as_role('staff').delete(f'/api/attachments/{theirs}/').status_code, 403)
+        stored = Attachment.objects.get(pk=mine).file.path
+        self.assertEqual(self.as_role('staff').delete(f'/api/attachments/{mine}/').status_code, 204)
+        import os
+        self.assertFalse(os.path.exists(stored))                       # the file is removed from disk too
+        self.assertEqual(self.as_role('cfo').delete(f'/api/attachments/{theirs}/').status_code, 204)
+        self.assertTrue(AuditLog.objects.filter(action='Uploaded Document').exists())
+        self.assertTrue(AuditLog.objects.filter(action='Deleted Document').exists())

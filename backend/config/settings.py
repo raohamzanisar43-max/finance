@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'apps.budgeting',
     'apps.audit',
     'apps.assistant',
+    'apps.attachments',
 ]
 
 MIDDLEWARE = [
@@ -122,6 +123,9 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+# Uploaded payment proofs live outside the web root and are only served through the authenticated API.
+MEDIA_ROOT = Path(os.getenv('MEDIA_ROOT', BASE_DIR / 'media'))
 FRONTEND_DIST_DIR = BASE_DIR / 'frontend_dist'
 STATICFILES_DIRS = [FRONTEND_DIST_DIR] if FRONTEND_DIST_DIR.exists() else []
 STORAGES = {
