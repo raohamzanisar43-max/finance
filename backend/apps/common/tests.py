@@ -389,3 +389,80 @@ class AuthorizationMatrixTests(PortalTestCase):
                      for _ in range(5)]
         cache.clear()
         self.assertIn(429, codes)
+
+
+class BulkImportTests(PortalTestCase):
+    def upload(self, role, dataset, content, name='data.csv'):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        f = SimpleUploadedFile(name, content if isinstance(content, bytes) else content.encode('utf-8'))
+        return self.as_role(role).post(f'/api/import/{dataset}/', {'file': f}, format='multipart')
+
+    def test_csv_import_creates_records_with_server_side_owner(self):
+        csv_text = (
+            'category,description,amount,department,location\n'
+            'software licenses,Annual seats,"Rs 1,250,000",Engineering,Islamabad\n'
+            'Other,Misc,5000,Finance,\n'
+        )
+        res = self.upload('staff', 'expenses', csv_text)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['imported'], 2)
+        exp = Expense.objects.get(description='Annual seats')
+        self.assertEqual(exp.amount, Decimal('1250000'))
+        self.assertEqual(exp.category, 'Software Licenses')
+        self.assertEqual((exp.created_by, exp.status), ('staff@test.com', 'Pending'))
+        self.assertTrue(AuditLog.objects.filter(action='Imported Data', user_email='staff@test.com').exists())
+
+    def test_excel_import_with_headers_units_and_dates(self):
+        import io
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.append(['Vendor Name', 'Amount (PKR)', 'Due Date'])
+        ws.append(['ACME', 75000.5, datetime.date(2026, 12, 1)])
+        ws.append(['Globex', 20000, '15/12/2026'])
+        buf = io.BytesIO()
+        wb.save(buf)
+        res = self.upload('staff', 'vendor-invoices', buf.getvalue(), name='invoices.xlsx')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(VendorInvoice.objects.count(), 2)
+        self.assertEqual(VendorInvoice.objects.get(vendor_name='Globex').due_date, datetime.date(2026, 12, 15))
+
+    def test_all_or_nothing_with_row_numbers(self):
+        csv_text = 'item,vendor,estimated_cost\nLaptop,Dell,100000\nChair,,-5\n'
+        res = self.upload('staff', 'procurement', csv_text)
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(Procurement.objects.count(), 0)
+        self.assertEqual(res.data['row_errors'][0]['row'], 3)
+        self.assertIn('vendor', res.data['row_errors'][0]['errors'])
+
+    def test_missing_required_column_and_bad_file_type(self):
+        self.assertEqual(self.upload('staff', 'expenses', 'category,amount\nOther,5\n').status_code, 400)
+        self.assertEqual(self.upload('staff', 'expenses', 'x', name='data.txt').status_code, 400)
+        self.assertEqual(self.upload('staff', 'expenses', '').status_code, 400)
+
+    def test_role_restrictions_match_manual_entry(self):
+        payroll = 'employee_name,designation,department,gross_salary,pay_period\nA,B,C,1000,Jan\n'
+        self.assertEqual(self.upload('staff', 'payroll', payroll).status_code, 403)
+        self.assertEqual(self.upload('manager', 'payroll', payroll).status_code, 201)
+        budgets = 'budget_type,name,amount\ndepartment,Finance,1000\n'
+        self.assertEqual(self.upload('manager', 'budgets', budgets).status_code, 403)
+        self.assertEqual(self.upload('cfo', 'budgets', budgets).status_code, 201)
+
+    def test_unauthenticated_and_unknown_dataset(self):
+        self.assertEqual(self.client.post('/api/import/expenses/').status_code, 401)
+        self.assertEqual(self.as_role('admin').post('/api/import/nope/', {}, format='multipart').status_code, 404)
+
+    def test_template_download(self):
+        res = self.as_role('staff').get('/api/import/expenses/template/')
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('text/csv', res['Content-Type'])
+        self.assertIn(b'category,description,amount', res.content)
+        self.assertEqual(self.as_role('staff').get('/api/import/budgets/template/').status_code, 403)
+
+    def test_every_template_imports_cleanly(self):
+        """The shipped example row for each dataset must itself be valid."""
+        from apps.common.datasets import DATASETS
+        for key in DATASETS:
+            res = self.as_role('admin').get(f'/api/import/{key}/template/')
+            res2 = self.upload('admin', key, res.content.decode('utf-8-sig'))
+            self.assertEqual(res2.status_code, 201, (key, res2.data))

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ImportButton } from './ImportButton';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   FolderGit2,
@@ -42,7 +44,7 @@ export const ProjectsView = () => {
   const [formData, setFormData] = useState({
     name: '',
     department: departments[0] || 'Operations',
-    location: locations[0] || 'San Francisco (HQ)',
+    location: locations[0] || 'Islamabad',
     targetBudget: '',
     startDate: new Date().toISOString().split('T')[0],
     description: ''
@@ -119,13 +121,16 @@ export const ProjectsView = () => {
           </p>
         </div>
 
-        <button
+        <div className="flex flex-wrap items-center gap-2">
+          <ImportButton dataset="projects" label="Projects" />
+          <button
           onClick={() => setIsModalOpen(true)}
           className="btn btn-primary text-xs shadow-sm"
         >
           <Plus className="w-4 h-4" />
           Create Internal Project
         </button>
+        </div>
       </div>
 
       {/* Enterprise Key Projects Highlight Row */}
@@ -144,8 +149,8 @@ export const ProjectsView = () => {
             Governance, Risk Management & Regulatory Audit Compliance.
           </p>
           <div className="mt-3 pt-2 border-t border-emerald-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500 font-medium">Budget: $150,000</span>
-            <span className="amount-mono text-emerald-700 font-bold">Rev: +$210,000</span>
+            <span className="text-slate-500 font-medium">Budget: {formatPKR(42000000)}</span>
+            <span className="amount-mono text-emerald-700 font-bold">Rev: +{formatPKR(58800000)}</span>
           </div>
         </div>
 
@@ -163,8 +168,8 @@ export const ProjectsView = () => {
             Employee Training, Skills Certification & Onboarding Platform.
           </p>
           <div className="mt-3 pt-2 border-t border-emerald-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500 font-medium">Budget: $75,000</span>
-            <span className="amount-mono text-emerald-700 font-bold">Rev: +$115,000</span>
+            <span className="text-slate-500 font-medium">Budget: {formatPKR(21000000)}</span>
+            <span className="amount-mono text-emerald-700 font-bold">Rev: +{formatPKR(32200000)}</span>
           </div>
         </div>
 
@@ -182,8 +187,8 @@ export const ProjectsView = () => {
             Centralized ERP Enterprise Resource System & Operations Integration.
           </p>
           <div className="mt-3 pt-2 border-t border-emerald-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500 font-medium">Budget: $220,000</span>
-            <span className="amount-mono text-emerald-700 font-bold">Rev: +$280,000</span>
+            <span className="text-slate-500 font-medium">Budget: {formatPKR(61600000)}</span>
+            <span className="amount-mono text-emerald-700 font-bold">Rev: +{formatPKR(78400000)}</span>
           </div>
         </div>
       </div>
@@ -261,7 +266,7 @@ export const ProjectsView = () => {
                 <div className="flex justify-between text-xs font-bold">
                   <span className="text-slate-600">Total Costs vs Target Budget</span>
                   <span className="amount-mono text-slate-900">
-                    ${fin.totalCost.toLocaleString()} / ${p.targetBudget.toLocaleString()} ({percentUsed.toFixed(1)}%)
+                    {formatPKR(fin.totalCost)} / {formatPKR(p.targetBudget)} ({percentUsed.toFixed(1)}%)
                   </span>
                 </div>
                 <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
@@ -276,16 +281,16 @@ export const ProjectsView = () => {
               <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
                 <div>
                   <p className="text-[10px] text-slate-500 font-bold">Linked Client Rev</p>
-                  <p className="text-xs font-mono font-bold text-emerald-700">+${fin.projRev.toLocaleString()}</p>
+                  <p className="text-xs font-mono font-bold text-emerald-700">+{formatPKR(fin.projRev)}</p>
                 </div>
                 <div>
                   <p className="text-[10px] text-slate-500 font-bold">Total Costs</p>
-                  <p className="text-xs font-mono font-bold text-rose-700">-${fin.totalCost.toLocaleString()}</p>
+                  <p className="text-xs font-mono font-bold text-rose-700">-{formatPKR(fin.totalCost)}</p>
                 </div>
                 <div>
                   <p className="text-[10px] text-slate-500 font-bold">Project Net P&L</p>
                   <p className={`text-xs font-mono font-bold ${fin.netProfit >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                    ${fin.netProfit.toLocaleString()}
+                    {formatPKR(fin.netProfit)}
                   </p>
                 </div>
               </div>
@@ -373,12 +378,12 @@ export const ProjectsView = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Target Cost Budget ($ USD)<span className="text-rose-500"> *</span></label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Target Cost Budget (PKR)<span className="text-rose-500"> *</span></label>
                   <input
                     type="number"
                     min="0"
                     step="any"
-                    placeholder="e.g. 150000"
+                    placeholder="e.g. 5000000"
                     value={formData.targetBudget}
                     onChange={(e) => setFormData({ ...formData, targetBudget: e.target.value })}
                     className="input-field mt-1 amount-mono"
@@ -433,7 +438,7 @@ export const ProjectsView = () => {
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                     <h4 className="font-extrabold text-emerald-800 uppercase tracking-wider text-[11px] flex justify-between">
                       <span>Linked Client Payments Received</span>
-                      <span>Total: +${fin.projRev.toLocaleString()}</span>
+                      <span>Total: +{formatPKR(fin.projRev)}</span>
                     </h4>
                     {fin.projRevenuesList.length === 0 ? (
                       <p className="text-slate-500 italic text-[11px]">No client revenue payments logged for this project yet.</p>
@@ -442,7 +447,7 @@ export const ProjectsView = () => {
                         {fin.projRevenuesList.map(r => (
                           <div key={r.id} className="flex justify-between items-center py-1 border-b border-slate-200/60 font-medium">
                             <span>{r.clientName} ({r.paymentDate})</span>
-                            <span className="amount-mono text-emerald-700 font-bold">+${r.amount.toLocaleString()}</span>
+                            <span className="amount-mono text-emerald-700 font-bold">+{formatPKR(r.amount)}</span>
                           </div>
                         ))}
                       </div>
@@ -453,7 +458,7 @@ export const ProjectsView = () => {
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                     <h4 className="font-extrabold text-slate-800 uppercase tracking-wider text-[11px] flex justify-between">
                       <span>Linked Approved Procurement Orders</span>
-                      <span>Total: -${fin.projPrc.toLocaleString()}</span>
+                      <span>Total: -{formatPKR(fin.projPrc)}</span>
                     </h4>
                     {fin.projProcurementList.length === 0 ? (
                       <p className="text-slate-500 italic text-[11px]">No procurement orders linked to this project.</p>
@@ -462,7 +467,7 @@ export const ProjectsView = () => {
                         {fin.projProcurementList.map(p => (
                           <div key={p.id} className="flex justify-between items-center py-1 border-b border-slate-200/60 font-medium">
                             <span>{p.item} ({p.vendor})</span>
-                            <span className="amount-mono text-rose-700 font-bold">-${p.estimatedCost.toLocaleString()}</span>
+                            <span className="amount-mono text-rose-700 font-bold">-{formatPKR(p.estimatedCost)}</span>
                           </div>
                         ))}
                       </div>
@@ -473,7 +478,7 @@ export const ProjectsView = () => {
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                     <h4 className="font-extrabold text-slate-800 uppercase tracking-wider text-[11px] flex justify-between">
                       <span>Linked Approved Operational Expenses</span>
-                      <span>Total: -${fin.projExp.toLocaleString()}</span>
+                      <span>Total: -{formatPKR(fin.projExp)}</span>
                     </h4>
                     {fin.projExpensesList.length === 0 ? (
                       <p className="text-slate-500 italic text-[11px]">No operational expenses linked to this project.</p>
@@ -482,7 +487,7 @@ export const ProjectsView = () => {
                         {fin.projExpensesList.map(e => (
                           <div key={e.id} className="flex justify-between items-center py-1 border-b border-slate-200/60 font-medium">
                             <span>{e.description} ({e.category})</span>
-                            <span className="amount-mono text-rose-700 font-bold">-${e.amount.toLocaleString()}</span>
+                            <span className="amount-mono text-rose-700 font-bold">-{formatPKR(e.amount)}</span>
                           </div>
                         ))}
                       </div>

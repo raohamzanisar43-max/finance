@@ -59,8 +59,10 @@ async function apiFetch(endpoint, options = {}) {
   const url   = `${API_BASE}/${endpoint}`.replace(/([^:])\/\//g, '$1/');
   const token = getAccessToken();
 
+  // Multipart uploads must let the browser set the boundary-bearing Content-Type.
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isForm ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
@@ -103,11 +105,15 @@ async function apiFetch(endpoint, options = {}) {
   if (!response.ok) {
     const errData = await response.json().catch(() => ({}));
     const message = formatErrors(errData?.errors) || formatErrors(errData?.detail) || `Request failed (HTTP ${response.status})`;
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    error.data = errData;   // lets callers read structured details (e.g. import row errors)
+    throw error;
   }
 
   // 204 No Content
   if (response.status === 204) return null;
+  if (options.blob) return response.blob();
   return response.json();
 }
 
@@ -220,6 +226,16 @@ export const budgetingAPI = {
 // ─── Audit API ─────────────────────────────────────────────────────────────
 export const auditAPI = {
   list:   (params = '') => apiFetch(`audit-logs/?${params}`),
+};
+
+// ─── Bulk Import API (CSV / Excel) ─────────────────────────────────────────
+export const importAPI = {
+  upload: (dataset, file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiFetch(`import/${dataset}/`, { method: 'POST', body });
+  },
+  template: (dataset) => apiFetch(`import/${dataset}/template/`, { blob: true }),
 };
 
 // ─── Export token helpers ──────────────────────────────────────────────────

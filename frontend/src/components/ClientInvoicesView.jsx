@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ImportButton } from './ImportButton';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   ArrowDownLeft,
@@ -83,10 +85,12 @@ export const ClientInvoicesView = () => {
         <div className="flex flex-wrap items-center gap-3">
           <div className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs shadow-xs flex items-center gap-1.5">
             <span className="text-slate-500 font-medium">Total Recorded Revenue: </span>
-            <span className="font-mono text-emerald-700 font-extrabold text-sm">${totalRevenue.toLocaleString()}</span>
+            <span className="font-mono text-emerald-700 font-extrabold text-sm">{formatPKR(totalRevenue)}</span>
           </div>
 
-          <Button
+          <div className="flex flex-wrap items-center gap-2">
+            <ImportButton dataset="client-invoices" label="Client Payments" />
+            <Button
             onClick={() => setIsModalOpen(true)}
             variant="primary"
             size="sm"
@@ -94,6 +98,7 @@ export const ClientInvoicesView = () => {
           >
             Log Received Client Payment
           </Button>
+          </div>
         </div>
       </div>
 
@@ -103,7 +108,7 @@ export const ClientInvoicesView = () => {
             <tr>
               <TableHeader>Receipt ID</TableHeader>
               <TableHeader>Client Name</TableHeader>
-              <TableHeader>Payment Received ($)</TableHeader>
+              <TableHeader>Payment Received (PKR)</TableHeader>
               <TableHeader>Date Payment Received</TableHeader>
               <TableHeader>Linked Project</TableHeader>
               <TableHeader>Payment Status</TableHeader>
@@ -127,7 +132,7 @@ export const ClientInvoicesView = () => {
                   <TableCell className="font-mono text-xs font-bold text-emerald-700">{cli.id}</TableCell>
                   <TableCell className="font-bold text-slate-900">{cli.clientName}</TableCell>
                   <TableCell className="font-mono text-emerald-700 font-extrabold text-base">
-                    +${cli.amount.toLocaleString()}
+                    +{formatPKR(cli.amount)}
                   </TableCell>
                   <TableCell className="font-mono text-xs text-slate-700 font-bold">{cli.paymentDate}</TableCell>
                   <TableCell className="text-xs text-emerald-800 font-bold">{cli.linkedProject || 'General Client Revenue'}</TableCell>
@@ -164,10 +169,10 @@ export const ClientInvoicesView = () => {
             />
 
             <Input
-              label="Payment Amount Received ($ USD)"
+              label="Payment Amount Received (PKR)"
               type="number"
               prefix="$"
-              placeholder="e.g. 185000"
+              placeholder="e.g. 5000000"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
               required

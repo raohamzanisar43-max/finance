@@ -1,5 +1,5 @@
 """
-Finance Portal — demo data seeder.
+Finance Portal — demo data seeder (all amounts in Pakistani Rupees, PKR).
 
 Usage:  python manage.py seed
 """
@@ -137,69 +137,101 @@ BUDGETS += [
 ]
 
 
+# Demo amounts above are written in "thousands-scale" units; this factor converts
+# them to realistic Pakistani Rupee figures.
+PKR_FACTOR = 280
+
+MONEY_FIELDS = ('amount', 'estimated_cost', 'gross_salary', 'target_budget')
+
+
+def to_pkr(data):
+    """Return a copy of a seed row with every money field scaled to PKR."""
+    row = dict(data)
+    for field in MONEY_FIELDS:
+        if field in row:
+            row[field] = row[field] * PKR_FACTOR
+    return row
+
+
 class Command(BaseCommand):
-    help = 'Populate the Finance Portal with demo users and finance records.'
+    help = 'Populate the Finance Portal with demo finance records (amounts in PKR).'
 
     def add_arguments(self, parser):
         parser.add_argument('--no-users', action='store_true',
                             help='Skip the demo accounts (they have publicly known passwords).')
+        parser.add_argument('--convert-existing', action='store_true',
+                            help='Also set the amounts of already-seeded rows to their PKR values.')
+
+    def upsert(self, label, model, lookup, defaults, money_fields, convert):
+        """Create the row if missing; optionally normalise its amounts to PKR."""
+        obj = model.objects.filter(**lookup).first()
+        if obj is None:
+            obj = model.objects.create(**lookup, **defaults)
+            self.stdout.write(f'  [{label}] created: {obj.ref_id}')
+        elif convert:
+            for field in money_fields:
+                setattr(obj, field, {**lookup, **defaults}[field])
+            obj.save()
+            self.stdout.write(f'  [{label}] converted to PKR: {obj.ref_id}')
+        return obj
 
     @transaction.atomic
     def handle(self, *args, **options):
-        self.stdout.write(self.style.MIGRATE_HEADING('Seeding Finance Portal demo data'))
+        self.stdout.write(self.style.MIGRATE_HEADING('Seeding Finance Portal demo data (PKR)'))
+        convert = options['convert_existing']
+        today = datetime.date.today()
 
-        for data in ([] if options['no_users'] else USERS):
+        seed_users = [] if options['no_users'] else USERS
+        for data in seed_users:
             if FinanceUser.objects.filter(email=data['email']).exists():
                 self.stdout.write(f'  [users] exists:  {data["email"]}')
             else:
                 FinanceUser.objects.create_user(**data)
                 self.stdout.write(f'  [users] created: {data["email"]} ({data["role"]})')
 
-        for data in EXPENSES:
-            if not Expense.objects.filter(description=data['description']).exists():
-                expense = Expense.objects.create(**data)
-                self.stdout.write(f'  [expenses] created: {expense.ref_id}')
+        for raw in EXPENSES:
+            d = to_pkr(raw)
+            self.upsert('expenses', Expense, {'description': d.pop('description')}, d, ['amount'], convert)
 
-        for data in REIMBURSEMENTS:
-            if not Reimbursement.objects.filter(reason=data['reason']).exists():
-                reimbursement = Reimbursement.objects.create(**data)
-                self.stdout.write(f'  [reimbursements] created: {reimbursement.ref_id}')
+        for raw in REIMBURSEMENTS:
+            d = to_pkr(raw)
+            self.upsert('reimbursements', Reimbursement, {'reason': d.pop('reason')}, d, ['amount'], convert)
 
-        today = datetime.date.today()
+        for raw in PROCUREMENT:
+            d = to_pkr(raw)
+            self.upsert('procurement', Procurement, {'item': d.pop('item')},
+                        {'created_by': 'staff@finance.com', **d}, ['estimated_cost'], convert)
 
-        for data in PROCUREMENT:
-            if not Procurement.objects.filter(item=data['item']).exists():
-                obj = Procurement.objects.create(created_by='staff@finance.com', **data)
-                self.stdout.write(f'  [procurement] created: {obj.ref_id}')
+        for raw in VENDOR_INVOICES:
+            d = to_pkr(raw)
+            due = today + datetime.timedelta(days=d.pop('due_offset'))
+            self.upsert('vendor invoices', VendorInvoice,
+                        {'vendor_name': d.pop('vendor_name'), 'description': d.pop('description')},
+                        {'due_date': due, 'created_by': 'staff@finance.com', **d}, ['amount'], convert)
 
-        for data in VENDOR_INVOICES:
-            data = dict(data)
-            due = today + datetime.timedelta(days=data.pop('due_offset'))
-            if not VendorInvoice.objects.filter(vendor_name=data['vendor_name'], description=data['description']).exists():
-                obj = VendorInvoice.objects.create(due_date=due, created_by='staff@finance.com', **data)
-                self.stdout.write(f'  [vendor invoices] created: {obj.ref_id}')
+        for raw in PAYROLL:
+            d = to_pkr(raw)
+            self.upsert('payroll', PayrollEntry,
+                        {'employee_name': d.pop('employee_name'), 'pay_period': d.pop('pay_period')},
+                        {'created_by': 'cfo@finance.com', **d}, ['gross_salary'], convert)
 
-        for data in PAYROLL:
-            if not PayrollEntry.objects.filter(employee_name=data['employee_name'], pay_period=data['pay_period']).exists():
-                obj = PayrollEntry.objects.create(created_by='cfo@finance.com', **data)
-                self.stdout.write(f'  [payroll] created: {obj.ref_id}')
+        for raw in PROJECTS:
+            d = to_pkr(raw)
+            start = today + datetime.timedelta(days=d.pop('start_offset'))
+            self.upsert('projects', Project, {'name': d.pop('name')},
+                        {'start_date': start, 'created_by': 'manager@finance.com', **d}, ['target_budget'], convert)
 
-        for data in PROJECTS:
-            data = dict(data)
-            start = today + datetime.timedelta(days=data.pop('start_offset'))
-            if not Project.objects.filter(name=data['name']).exists():
-                obj = Project.objects.create(start_date=start, created_by='manager@finance.com', **data)
-                self.stdout.write(f'  [projects] created: {obj.ref_id}')
+        for raw in CLIENT_INVOICES:
+            d = to_pkr(raw)
+            self.upsert('client invoices', ClientInvoice,
+                        {'client_name': d.pop('client_name'), 'linked_project': d.pop('linked_project')},
+                        {'payment_date': today, 'created_by': 'cfo@finance.com', **d}, ['amount'], convert)
 
-        for data in CLIENT_INVOICES:
-            if not ClientInvoice.objects.filter(client_name=data['client_name'], linked_project=data['linked_project']).exists():
-                obj = ClientInvoice.objects.create(payment_date=today, created_by='cfo@finance.com', **data)
-                self.stdout.write(f'  [client invoices] created: {obj.ref_id}')
-
-        for data in BUDGETS:
-            if not Budget.objects.filter(budget_type=data['budget_type'], name=data['name']).exists():
-                obj = Budget.objects.create(created_by='cfo@finance.com', **data)
-                self.stdout.write(f'  [budgets] created: {obj.ref_id}')
+        for raw in BUDGETS:
+            d = to_pkr(raw)
+            self.upsert('budgets', Budget,
+                        {'budget_type': d.pop('budget_type'), 'name': d.pop('name')},
+                        {'created_by': 'cfo@finance.com', **d}, ['amount'], convert)
 
         if not AuditLog.objects.filter(action='Demo Data Loaded').exists():
             for action, detail in [
@@ -212,11 +244,13 @@ class Command(BaseCommand):
             ]:
                 AuditLog.objects.create(service='seed', role='System', user_email='system', action=action, detail=detail)
 
-        self.stdout.write(self.style.SUCCESS('\nSeed complete. Demo logins:'))
-        for email, password, role in [
-            ('admin@finance.com',   'Admin@1234',  'Admin'),
-            ('cfo@finance.com',     'CFO@12345',   'CFO'),
-            ('manager@finance.com', 'Manager@123', 'Manager'),
-            ('staff@finance.com',   'Staff@1234',  'Staff'),
-        ]:
-            self.stdout.write(f'   {email:22} | {password:12} ({role})')
+        self.stdout.write(self.style.SUCCESS('\nSeed complete.'))
+        if seed_users:
+            self.stdout.write('Demo logins (development only):')
+            for email, password, role in [
+                ('admin@finance.com',   'Admin@1234',  'Admin'),
+                ('cfo@finance.com',     'CFO@12345',   'CFO'),
+                ('manager@finance.com', 'Manager@123', 'Manager'),
+                ('staff@finance.com',   'Staff@1234',  'Staff'),
+            ]:
+                self.stdout.write(f'   {email:22} | {password:12} ({role})')

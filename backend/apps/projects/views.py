@@ -89,7 +89,7 @@ class ClientInvoiceListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         inv = serializer.save(created_by=self.request.user.email)
         log_action(self.request, 'Logged Client Revenue',
-                   f'Recorded {inv.ref_id}: ${inv.amount:,.2f} received from {inv.client_name}')
+                   f'Recorded {inv.ref_id}: Rs {inv.amount:,.2f} received from {inv.client_name}')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

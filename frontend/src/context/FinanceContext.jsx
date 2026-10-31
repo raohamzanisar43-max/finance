@@ -139,7 +139,7 @@ const normalizeAuditLog = (a) => ({
   _pk:       a.id,
 });
 
-const fmtMoney = (n) => `$${Number(n).toLocaleString()}`;
+const fmtMoney = (n) => `${formatPKR(Number(n))}`;
 
 export const FinanceProvider = ({ children }) => {
   const { user } = useAuth();

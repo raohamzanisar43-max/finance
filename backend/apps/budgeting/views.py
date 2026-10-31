@@ -28,7 +28,7 @@ class BudgetListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         budget = serializer.save(created_by=self.request.user.email)
         log_action(self.request, 'Created Budget',
-                   f'Created {budget.budget_type} budget {budget.ref_id} "{budget.name}" (${budget.amount:,.2f})')
+                   f'Created {budget.budget_type} budget {budget.ref_id} "{budget.name}" (Rs {budget.amount:,.2f})')
 
 
 class BudgetDetailView(generics.RetrieveDestroyAPIView):
@@ -56,5 +56,5 @@ class BudgetUpdateAmountView(APIView):
         previous, budget.amount = budget.amount, serializer.validated_data['amount']
         budget.save()
         log_action(request, 'Updated Budget',
-                   f'Adjusted budget {budget.ref_id} from ${previous:,.2f} to ${budget.amount:,.2f}')
+                   f'Adjusted budget {budget.ref_id} from Rs {previous:,.2f} to Rs {budget.amount:,.2f}')
         return Response(BudgetSerializer(budget).data)

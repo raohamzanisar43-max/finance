@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ImportButton } from './ImportButton';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   FileSpreadsheet,
@@ -85,7 +87,9 @@ export const VendorInvoicesView = () => {
           </p>
         </div>
 
-        <Button
+        <div className="flex flex-wrap items-center gap-2">
+          <ImportButton dataset="vendor-invoices" label="Vendor Invoices" />
+          <Button
           onClick={() => setIsModalOpen(true)}
           variant="primary"
           size="sm"
@@ -93,6 +97,7 @@ export const VendorInvoicesView = () => {
         >
           Log Vendor Invoice
         </Button>
+        </div>
       </div>
 
       <TableContainer>
@@ -130,7 +135,7 @@ export const VendorInvoicesView = () => {
                     </div>
                   </TableCell>
                   <TableCell className="font-mono text-slate-900 font-extrabold text-base">
-                    ${inv.amount.toLocaleString()}
+                    {formatPKR(inv.amount)}
                   </TableCell>
                   <TableCell className="font-mono text-xs text-slate-700 font-bold">
                     {inv.dueDate}
@@ -181,10 +186,10 @@ export const VendorInvoicesView = () => {
             />
 
             <Input
-              label="Invoice Amount ($ USD)"
+              label="Invoice Amount (PKR)"
               type="number"
               prefix="$"
-              placeholder="e.g. 8200"
+              placeholder="e.g. 250000"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
               required

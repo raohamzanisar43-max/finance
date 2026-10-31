@@ -73,7 +73,7 @@ class VendorInvoice(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'{self.ref_id} — {self.vendor_name} ${self.amount}'
+        return f'{self.ref_id} — {self.vendor_name} Rs {self.amount}'
 
     def save(self, *args, **kwargs):
         if not self.ref_id:

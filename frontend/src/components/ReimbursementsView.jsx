@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ImportButton } from './ImportButton';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   RotateCcw,
@@ -50,7 +52,7 @@ export const ReimbursementsView = () => {
     amount: '',
     reason: '',
     department: departments[0] || 'Engineering',
-    location: locations[0] || 'San Francisco (HQ)',
+    location: locations[0] || 'Islamabad',
     receipt: ''
   });
 
@@ -104,7 +106,9 @@ export const ReimbursementsView = () => {
           </p>
         </div>
 
-        <Button
+        <div className="flex flex-wrap items-center gap-2">
+          <ImportButton dataset="reimbursements" label="Reimbursement Claims" />
+          <Button
           onClick={() => setIsModalOpen(true)}
           variant="primary"
           size="sm"
@@ -112,6 +116,7 @@ export const ReimbursementsView = () => {
         >
           Log Reimbursement Claim
         </Button>
+        </div>
       </div>
 
       <TableContainer>
@@ -152,7 +157,7 @@ export const ReimbursementsView = () => {
                   </TableCell>
                   <TableCell className="text-slate-700 text-xs font-medium">{rmb.reason}</TableCell>
                   <TableCell className="font-mono text-emerald-700 font-extrabold text-base">
-                    ${rmb.amount.toLocaleString()}
+                    {formatPKR(rmb.amount)}
                   </TableCell>
                   <TableCell>
                     <div className="text-xs text-slate-700">
@@ -241,10 +246,10 @@ export const ReimbursementsView = () => {
             />
 
             <Input
-              label="Claim Amount ($ USD)"
+              label="Claim Amount (PKR)"
               type="number"
               prefix="$"
-              placeholder="e.g. 450"
+              placeholder="e.g. 15000"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
               required

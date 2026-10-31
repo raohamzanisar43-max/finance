@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ImportButton } from './ImportButton';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   Users,
@@ -28,7 +30,7 @@ export const PayrollView = () => {
     employeeName: '',
     designation: '',
     department: departments[0] || 'Engineering',
-    location: locations[0] || 'San Francisco (HQ)',
+    location: locations[0] || 'Islamabad',
     grossSalary: ''
   });
 
@@ -72,17 +74,20 @@ export const PayrollView = () => {
         <div className="flex items-center gap-3">
           <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs shadow-xs">
             <span className="text-slate-500 font-medium">Total Monthly Cost: </span>
-            <span className="amount-mono text-emerald-700 font-extrabold">${totalPayrollSpend.toLocaleString()}</span>
+            <span className="amount-mono text-emerald-700 font-extrabold">{formatPKR(totalPayrollSpend)}</span>
           </div>
 
           {['manager', 'cfo', 'admin'].includes(userRole) && (
-            <button
+            <div className="flex flex-wrap items-center gap-2">
+              <ImportButton dataset="payroll" label="Payroll Entries" />
+              <button
               onClick={() => setIsModalOpen(true)}
               className="btn btn-primary text-xs shadow-sm"
             >
               <Plus className="w-4 h-4" />
               Add Salaried Employee
             </button>
+            </div>
           )}
         </div>
       </div>
@@ -113,7 +118,7 @@ export const PayrollView = () => {
                     </div>
                   </td>
                   <td className="amount-mono text-emerald-700 font-extrabold text-base">
-                    ${pay.grossSalary.toLocaleString()}
+                    {formatPKR(pay.grossSalary)}
                   </td>
                   <td className="text-xs text-slate-700 font-bold">{pay.department}</td>
                   <td className="text-xs text-slate-600 font-medium">{pay.location}</td>
@@ -177,12 +182,12 @@ export const PayrollView = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Monthly Gross Salary ($)<span className="text-rose-500"> *</span></label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Monthly Gross Salary (PKR)<span className="text-rose-500"> *</span></label>
                   <input
                     type="number"
                     min="0"
                     step="any"
-                    placeholder="e.g. 12500"
+                    placeholder="e.g. 150000"
                     value={formData.grossSalary}
                     onChange={(e) => setFormData({ ...formData, grossSalary: e.target.value })}
                     className="input-field mt-1 amount-mono"
@@ -271,18 +276,18 @@ export const PayrollView = () => {
               <div className="border-t border-b border-slate-200 py-3 space-y-2">
                 <div className="flex justify-between font-bold text-slate-900">
                   <span>Gross Salary Payment:</span>
-                  <span className="amount-mono text-slate-900">${selectedPayslip.grossSalary.toLocaleString()}</span>
+                  <span className="amount-mono text-slate-900">{formatPKR(selectedPayslip.grossSalary)}</span>
                 </div>
                 <div className="flex justify-between text-[11px] text-slate-500 font-medium">
                   <span>Tax & Deductions (v1 Excluded):</span>
-                  <span className="font-mono">$0.00</span>
+                  <span className="font-mono">Rs 0</span>
                 </div>
               </div>
 
               <div className="flex justify-between items-center pt-2">
                 <span className="font-extrabold text-slate-900">NET PAYOUT:</span>
                 <span className="text-xl font-extrabold text-emerald-700 amount-mono">
-                  ${selectedPayslip.grossSalary.toLocaleString()}
+                  {formatPKR(selectedPayslip.grossSalary)}
                 </span>
               </div>
             </div>

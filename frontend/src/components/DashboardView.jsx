@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   TrendingUp,
@@ -83,7 +84,7 @@ export const DashboardView = ({ setActiveTab }) => {
           </p>
           <div className="mt-4 flex flex-wrap items-baseline gap-2">
             <span className="text-xs font-semibold text-emerald-200/70 uppercase tracking-wider">Net profit</span>
-            <span className={`text-xl font-extrabold font-mono ${netGrossProfit >= 0 ? 'text-emerald-200' : 'text-rose-200'}`}>${netGrossProfit.toLocaleString()}</span>
+            <span className={`text-xl font-extrabold font-mono ${netGrossProfit >= 0 ? 'text-emerald-200' : 'text-rose-200'}`}>{formatPKR(netGrossProfit)}</span>
             <span className="text-xs font-bold text-white/90 bg-white/15 px-2.5 py-0.5 rounded-full">{grossMarginPercent}% margin</span>
           </div>
         </div>
@@ -116,7 +117,7 @@ export const DashboardView = ({ setActiveTab }) => {
         {/* Total Client Revenue */}
         <MetricCard
           title="Client Revenue Received"
-          value={`$${totalRevenue.toLocaleString()}`}
+          value={`${formatPKR(totalRevenue)}`}
           icon={TrendingUp}
           color="emerald"
           trend="+12.4%"
@@ -128,7 +129,7 @@ export const DashboardView = ({ setActiveTab }) => {
         {/* Total Costs */}
         <MetricCard
           title="Total Operational Spend"
-          value={`$${totalCosts.toLocaleString()}`}
+          value={`${formatPKR(totalCosts)}`}
           icon={TrendingDown}
           color="rose"
           trendUp={false}
@@ -139,7 +140,7 @@ export const DashboardView = ({ setActiveTab }) => {
         {/* Net Gross Profit */}
         <MetricCard
           title="Net Gross Profit"
-          value={`$${netGrossProfit.toLocaleString()}`}
+          value={`${formatPKR(netGrossProfit)}`}
           icon={DollarSign}
           color={netGrossProfit >= 0 ? 'teal' : 'rose'}
           trend={`${grossMarginPercent}% margin`}
@@ -170,7 +171,7 @@ export const DashboardView = ({ setActiveTab }) => {
             <div className="flex flex-wrap gap-2 pt-1">
               {overbudgetDepartments.map(dept => (
                 <span key={dept.id} className="text-[11px] px-2.5 py-0.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 font-semibold">
-                  {dept.name}: ${dept.spend.toLocaleString()} / ${dept.amount.toLocaleString()} limit
+                  {dept.name}: {formatPKR(dept.spend)} / {formatPKR(dept.amount)} limit
                 </span>
               ))}
             </div>
@@ -186,7 +187,7 @@ export const DashboardView = ({ setActiveTab }) => {
           <Card hoverable className="p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">Operational Cost Distribution</h3>
-              <span className="text-xs font-mono text-slate-600 font-bold">Total: ${totalCosts.toLocaleString()}</span>
+              <span className="text-xs font-mono text-slate-600 font-bold">Total: {formatPKR(totalCosts)}</span>
             </div>
 
             <div className="flex w-full h-3 rounded-full overflow-hidden bg-slate-100">
@@ -200,7 +201,7 @@ export const DashboardView = ({ setActiveTab }) => {
               <div>
                 <div className="flex justify-between text-xs font-semibold mb-1.5">
                   <span className="text-slate-700 flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />Operational Expenses</span>
-                  <span className="text-slate-900 font-mono font-bold">${totalApprovedExpenses.toLocaleString()} ({(totalCosts > 0 ? (totalApprovedExpenses / totalCosts) * 100 : 0).toFixed(1)}%)</span>
+                  <span className="text-slate-900 font-mono font-bold">{formatPKR(totalApprovedExpenses)} ({(totalCosts > 0 ? (totalApprovedExpenses / totalCosts) * 100 : 0).toFixed(1)}%)</span>
                 </div>
                 <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                   <div
@@ -214,7 +215,7 @@ export const DashboardView = ({ setActiveTab }) => {
               <div>
                 <div className="flex justify-between text-xs font-semibold mb-1.5">
                   <span className="text-slate-700 flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-sm bg-teal-400" />Procurement & Software Licenses</span>
-                  <span className="text-slate-900 font-mono font-bold">${totalProcurementSpend.toLocaleString()} ({(totalCosts > 0 ? (totalProcurementSpend / totalCosts) * 100 : 0).toFixed(1)}%)</span>
+                  <span className="text-slate-900 font-mono font-bold">{formatPKR(totalProcurementSpend)} ({(totalCosts > 0 ? (totalProcurementSpend / totalCosts) * 100 : 0).toFixed(1)}%)</span>
                 </div>
                 <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                   <div
@@ -228,7 +229,7 @@ export const DashboardView = ({ setActiveTab }) => {
               <div>
                 <div className="flex justify-between text-xs font-semibold mb-1.5">
                   <span className="text-slate-700 flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-800" />Monthly Salaried Payroll</span>
-                  <span className="text-slate-900 font-mono font-bold">${totalPayrollSpend.toLocaleString()} ({(totalCosts > 0 ? (totalPayrollSpend / totalCosts) * 100 : 0).toFixed(1)}%)</span>
+                  <span className="text-slate-900 font-mono font-bold">{formatPKR(totalPayrollSpend)} ({(totalCosts > 0 ? (totalPayrollSpend / totalCosts) * 100 : 0).toFixed(1)}%)</span>
                 </div>
                 <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                   <div
@@ -268,7 +269,7 @@ export const DashboardView = ({ setActiveTab }) => {
                     <TableRow key={p.id}>
                       <TableCell className="font-bold text-slate-900">{p.name}</TableCell>
                       <TableCell className="text-slate-600 font-medium">{p.department}</TableCell>
-                      <TableCell className="font-mono text-emerald-700 font-extrabold">${p.targetBudget.toLocaleString()}</TableCell>
+                      <TableCell className="font-mono text-emerald-700 font-extrabold">{formatPKR(p.targetBudget)}</TableCell>
                       <TableCell>
                         <Badge variant="ongoing" dot>{p.status}</Badge>
                       </TableCell>
@@ -349,7 +350,7 @@ export const DashboardView = ({ setActiveTab }) => {
                   <div key={e.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
                     <div>
                       <p className="text-xs font-bold text-slate-900">{e.id} • {e.category}</p>
-                      <p className="text-[10px] text-slate-600 font-medium">{e.department} • ${e.amount.toLocaleString()}</p>
+                      <p className="text-[10px] text-slate-600 font-medium">{e.department} • {formatPKR(e.amount)}</p>
                     </div>
                     <Button
                       size="xs"

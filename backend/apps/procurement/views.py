@@ -42,7 +42,7 @@ class ProcurementListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         p = serializer.save(created_by=self.request.user.email)
         log_action(self.request, 'Created Purchase Request',
-                   f'Raised procurement request {p.ref_id} for {p.item} (${p.estimated_cost:,.2f})')
+                   f'Raised procurement request {p.ref_id} for {p.item} (Rs {p.estimated_cost:,.2f})')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -158,7 +158,7 @@ class VendorInvoiceListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         inv = serializer.save(created_by=self.request.user.email)
         log_action(self.request, 'Logged Vendor Invoice',
-                   f'Recorded invoice {inv.ref_id} from {inv.vendor_name} (${inv.amount:,.2f})')
+                   f'Recorded invoice {inv.ref_id} from {inv.vendor_name} (Rs {inv.amount:,.2f})')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

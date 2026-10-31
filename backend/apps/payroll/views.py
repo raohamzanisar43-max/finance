@@ -35,7 +35,7 @@ class PayrollListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         entry = serializer.save(created_by=self.request.user.email)
         log_action(self.request, 'Added Payroll Entry',
-                   f'Added payroll entry {entry.ref_id} for {entry.employee_name} (${entry.gross_salary:,.2f})')
+                   f'Added payroll entry {entry.ref_id} for {entry.employee_name} (Rs {entry.gross_salary:,.2f})')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

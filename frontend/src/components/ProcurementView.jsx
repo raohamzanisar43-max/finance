@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ImportButton } from './ImportButton';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   ShoppingCart,
@@ -48,7 +50,7 @@ export const ProcurementView = () => {
     vendor: '',
     estimatedCost: '',
     department: departments[0] || 'Engineering',
-    location: locations[0] || 'San Francisco (HQ)',
+    location: locations[0] || 'Islamabad',
     project: projects[0]?.name || ''
   });
 
@@ -95,7 +97,9 @@ export const ProcurementView = () => {
           </p>
         </div>
 
-        <Button
+        <div className="flex flex-wrap items-center gap-2">
+          <ImportButton dataset="procurement" label="Purchase Requests" />
+          <Button
           onClick={() => setIsModalOpen(true)}
           variant="primary"
           size="sm"
@@ -103,6 +107,7 @@ export const ProcurementView = () => {
         >
           Raise Purchase Request
         </Button>
+        </div>
       </div>
 
       <TableContainer>
@@ -141,7 +146,7 @@ export const ProcurementView = () => {
                     </div>
                   </TableCell>
                   <TableCell className="font-mono text-slate-900 text-base font-extrabold">
-                    ${prc.estimatedCost.toLocaleString()}
+                    {formatPKR(prc.estimatedCost)}
                   </TableCell>
                   <TableCell>
                     <div className="text-xs text-slate-700 font-medium">
@@ -242,10 +247,10 @@ export const ProcurementView = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
-              label="Estimated Cost ($ USD)"
+              label="Estimated Cost (PKR)"
               type="number"
               prefix="$"
-              placeholder="e.g. 24000"
+              placeholder="e.g. 500000"
               value={formData.estimatedCost}
               onChange={(e) => setFormData({ ...formData, estimatedCost: e.target.value })}
               required

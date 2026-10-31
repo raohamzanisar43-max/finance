@@ -52,7 +52,7 @@ class Expense(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'{self.ref_id} — {self.category} ${self.amount}'
+        return f'{self.ref_id} — {self.category} Rs {self.amount}'
 
     def save(self, *args, **kwargs):
         if not self.ref_id:
@@ -89,7 +89,7 @@ class Reimbursement(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'{self.ref_id} — {self.employee_name} ${self.amount}'
+        return f'{self.ref_id} — {self.employee_name} Rs {self.amount}'
 
     def save(self, *args, **kwargs):
         if not self.ref_id:

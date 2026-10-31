@@ -12,7 +12,7 @@ from django.conf import settings
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.common.views import HealthCheckView
+from apps.common.views import HealthCheckView, ImportView, ImportTemplateView
 
 
 def serve_react_app(request):
@@ -46,6 +46,8 @@ urlpatterns = [
 
     # ─── System ────────────────────────────────────────────────────────────
     path('api/health/', HealthCheckView.as_view(), name='health'),
+    path('api/import/<str:dataset_key>/template/', ImportTemplateView.as_view(), name='import-template'),
+    path('api/import/<str:dataset_key>/', ImportView.as_view(), name='import'),
 
     # ─── API Docs ──────────────────────────────────────────────────────────
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),

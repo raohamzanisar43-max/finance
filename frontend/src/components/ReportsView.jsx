@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   TrendingUp,
@@ -54,7 +55,7 @@ export const ReportsView = () => {
 
   const exportToCSV = () => {
     let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "Category/Segment,Client Revenue ($),Expenses ($),Procurement ($),Payroll ($),Total Cost ($),Net Gross Profit ($)\n";
+    csvContent += "Category/Segment,Client Revenue (PKR),Expenses (PKR),Procurement (PKR),Payroll (PKR),Total Cost (PKR),Net Gross Profit (PKR)\n";
 
     if (reportView === 'department') {
       departments.forEach(d => {
@@ -107,16 +108,16 @@ export const ReportsView = () => {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
           <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-xs">
             <p className="text-[10px] text-slate-500 font-bold uppercase">Gross Revenue Received</p>
-            <p className="text-xl font-extrabold text-emerald-700 amount-mono mt-1">${totalRevenue.toLocaleString()}</p>
+            <p className="text-xl font-extrabold text-emerald-700 amount-mono mt-1">{formatPKR(totalRevenue)}</p>
           </div>
           <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-xs">
             <p className="text-[10px] text-slate-500 font-bold uppercase">Total Operational Costs</p>
-            <p className="text-xl font-extrabold text-rose-700 amount-mono mt-1">${totalCosts.toLocaleString()}</p>
+            <p className="text-xl font-extrabold text-rose-700 amount-mono mt-1">{formatPKR(totalCosts)}</p>
           </div>
           <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-xs">
             <p className="text-[10px] text-slate-500 font-bold uppercase">Net Gross Profit</p>
             <p className={`text-xl font-extrabold amount-mono mt-1 ${netGrossProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-              ${netGrossProfit.toLocaleString()}
+              {formatPKR(netGrossProfit)}
             </p>
           </div>
           <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-xs">
@@ -157,12 +158,12 @@ export const ReportsView = () => {
             <thead>
               <tr>
                 <th>{reportView === 'department' ? 'Department' : 'Location Branch'}</th>
-                <th>Client Revenue ($)</th>
-                <th>Expenses ($)</th>
-                <th>Procurement ($)</th>
-                <th>Payroll ($)</th>
-                <th>Total Cost ($)</th>
-                <th>Net Gross Profit ($)</th>
+                <th>Client Revenue (PKR)</th>
+                <th>Expenses (PKR)</th>
+                <th>Procurement (PKR)</th>
+                <th>Payroll (PKR)</th>
+                <th>Total Cost (PKR)</th>
+                <th>Net Gross Profit (PKR)</th>
               </tr>
             </thead>
             <tbody>
@@ -175,13 +176,13 @@ export const ReportsView = () => {
                         <Building2 className="w-4 h-4 text-emerald-700" />
                         {d}
                       </td>
-                      <td className="amount-mono text-emerald-700 font-extrabold">${fin.rev.toLocaleString()}</td>
-                      <td className="amount-mono text-slate-700 font-semibold">${fin.exp.toLocaleString()}</td>
-                      <td className="amount-mono text-slate-700 font-semibold">${fin.prc.toLocaleString()}</td>
-                      <td className="amount-mono text-slate-700 font-semibold">${fin.pay.toLocaleString()}</td>
-                      <td className="amount-mono text-rose-700 font-extrabold">${fin.totalCost.toLocaleString()}</td>
+                      <td className="amount-mono text-emerald-700 font-extrabold">{formatPKR(fin.rev)}</td>
+                      <td className="amount-mono text-slate-700 font-semibold">{formatPKR(fin.exp)}</td>
+                      <td className="amount-mono text-slate-700 font-semibold">{formatPKR(fin.prc)}</td>
+                      <td className="amount-mono text-slate-700 font-semibold">{formatPKR(fin.pay)}</td>
+                      <td className="amount-mono text-rose-700 font-extrabold">{formatPKR(fin.totalCost)}</td>
                       <td className={`amount-mono font-extrabold text-base ${fin.net >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                        ${fin.net.toLocaleString()}
+                        {formatPKR(fin.net)}
                       </td>
                     </tr>
                   );
@@ -195,13 +196,13 @@ export const ReportsView = () => {
                         <MapPin className="w-4 h-4 text-emerald-700" />
                         {l}
                       </td>
-                      <td className="amount-mono text-emerald-700 font-extrabold">${fin.rev.toLocaleString()}</td>
-                      <td className="amount-mono text-slate-700 font-semibold">${fin.exp.toLocaleString()}</td>
-                      <td className="amount-mono text-slate-700 font-semibold">${fin.prc.toLocaleString()}</td>
-                      <td className="amount-mono text-slate-700 font-semibold">${fin.pay.toLocaleString()}</td>
-                      <td className="amount-mono text-rose-700 font-extrabold">${fin.totalCost.toLocaleString()}</td>
+                      <td className="amount-mono text-emerald-700 font-extrabold">{formatPKR(fin.rev)}</td>
+                      <td className="amount-mono text-slate-700 font-semibold">{formatPKR(fin.exp)}</td>
+                      <td className="amount-mono text-slate-700 font-semibold">{formatPKR(fin.prc)}</td>
+                      <td className="amount-mono text-slate-700 font-semibold">{formatPKR(fin.pay)}</td>
+                      <td className="amount-mono text-rose-700 font-extrabold">{formatPKR(fin.totalCost)}</td>
                       <td className={`amount-mono font-extrabold text-base ${fin.net >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                        ${fin.net.toLocaleString()}
+                        {formatPKR(fin.net)}
                       </td>
                     </tr>
                   );

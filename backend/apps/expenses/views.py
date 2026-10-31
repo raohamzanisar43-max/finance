@@ -57,7 +57,7 @@ class ExpenseListCreateView(generics.ListCreateAPIView):
             created_by_role=get_role(self.request),
         )
         log_action(self.request, 'Created Expense',
-                   f'Logged expense {expense.ref_id} for {expense.category} (${expense.amount:,.2f})')
+                   f'Logged expense {expense.ref_id} for {expense.category} (Rs {expense.amount:,.2f})')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -158,7 +158,7 @@ class ReimbursementListCreateView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         r = serializer.save(created_by=self.request.user.email)
         log_action(self.request, 'Created Reimbursement Claim',
-                   f'Logged reimbursement {r.ref_id} for {r.employee_name} (${r.amount:,.2f})')
+                   f'Logged reimbursement {r.ref_id} for {r.employee_name} (Rs {r.amount:,.2f})')
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

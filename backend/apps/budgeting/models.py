@@ -27,7 +27,7 @@ class Budget(models.Model):
         unique_together = [['budget_type', 'name', 'fiscal_year']]
 
     def __str__(self):
-        return f'{self.ref_id} — {self.budget_type}/{self.name} ${self.amount}'
+        return f'{self.ref_id} — {self.budget_type}/{self.name} Rs {self.amount}'
 
     def save(self, *args, **kwargs):
         if not self.ref_id:

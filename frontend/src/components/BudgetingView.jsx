@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ImportButton } from './ImportButton';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   PieChart,
@@ -90,6 +92,7 @@ export const BudgetingView = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canManage && <ImportButton dataset="budgets" label="Budgets" />}
           {canManage && (
             <button
               onClick={() => {
@@ -193,7 +196,7 @@ export const BudgetingView = () => {
               </select>
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-700 uppercase">Budget Limit ($ USD)<span className="text-rose-500"> *</span></label>
+              <label className="text-xs font-bold text-slate-700 uppercase">Budget Limit (PKR)<span className="text-rose-500"> *</span></label>
               <input
                 type="number"
                 required
@@ -202,7 +205,7 @@ export const BudgetingView = () => {
                 value={newBudget.amount}
                 onChange={(e) => setNewBudget({ ...newBudget, amount: e.target.value })}
                 className="input-field mt-1 amount-mono"
-                placeholder="e.g. 100000"
+                placeholder="e.g. 5000000"
               />
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-3">
@@ -250,7 +253,7 @@ export const BudgetingView = () => {
                 <div className="flex justify-between text-xs font-bold">
                   <span className="text-slate-600">Actual Spend vs. Budget Limit</span>
                   <span className={`amount-mono ${isOver ? 'text-amber-800' : 'text-slate-900'}`}>
-                    ${spendObj.total.toLocaleString()} / ${b.amount.toLocaleString()} ({percentUsed.toFixed(1)}%)
+                    {formatPKR(spendObj.total)} / {formatPKR(b.amount)} ({percentUsed.toFixed(1)}%)
                   </span>
                 </div>
                 <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200">
@@ -267,15 +270,15 @@ export const BudgetingView = () => {
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
                 <div className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-center">
                   <p className="text-[10px] text-slate-500 font-bold">Expenses</p>
-                  <p className="text-xs font-mono text-emerald-800 font-bold">${spendObj.exp.toLocaleString()}</p>
+                  <p className="text-xs font-mono text-emerald-800 font-bold">{formatPKR(spendObj.exp)}</p>
                 </div>
                 <div className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-center">
                   <p className="text-[10px] text-slate-500 font-bold">Procurement</p>
-                  <p className="text-xs font-mono text-emerald-800 font-bold">${spendObj.prc.toLocaleString()}</p>
+                  <p className="text-xs font-mono text-emerald-800 font-bold">{formatPKR(spendObj.prc)}</p>
                 </div>
                 <div className="p-2 rounded-lg bg-slate-50 border border-slate-200 text-center">
                   <p className="text-[10px] text-slate-500 font-bold">Payroll</p>
-                  <p className="text-xs font-mono text-emerald-800 font-bold">${spendObj.pay.toLocaleString()}</p>
+                  <p className="text-xs font-mono text-emerald-800 font-bold">{formatPKR(spendObj.pay)}</p>
                 </div>
               </div>
 
@@ -283,7 +286,7 @@ export const BudgetingView = () => {
               {isOver && (
                 <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2 font-medium">
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Soft Flag: Spend exceeds budget limit by ${(spendObj.total - b.amount).toLocaleString()}</span>
+                  <span>Soft Flag: Spend exceeds budget limit by {formatPKR((spendObj.total - b.amount))}</span>
                 </div>
               )}
             </div>
@@ -301,7 +304,7 @@ export const BudgetingView = () => {
             </h3>
 
             <div>
-              <label className="text-xs font-bold text-slate-700 uppercase">Target Budget ($ USD)</label>
+              <label className="text-xs font-bold text-slate-700 uppercase">Target Budget (PKR)</label>
               <input
                 type="number"
                 value={newBudgetAmount}

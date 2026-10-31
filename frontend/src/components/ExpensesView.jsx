@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ImportButton } from './ImportButton';
+import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   Plus,
@@ -59,7 +61,7 @@ export const ExpensesView = () => {
     description: '',
     amount: '',
     department: departments[0] || 'Engineering',
-    location: locations[0] || 'San Francisco (HQ)',
+    location: locations[0] || 'Islamabad',
     project: projects[0]?.name || 'Cloud Infrastructure Upgrade',
     receipt: ''
   });
@@ -126,7 +128,9 @@ export const ExpensesView = () => {
           </p>
         </div>
 
-        <Button
+        <div className="flex flex-wrap items-center gap-2">
+          <ImportButton dataset="expenses" label="Expenses" />
+          <Button
           onClick={() => setIsModalOpen(true)}
           variant="primary"
           size="sm"
@@ -134,6 +138,7 @@ export const ExpensesView = () => {
         >
           Log New Expense Record
         </Button>
+        </div>
       </div>
 
       {/* Filter Toolbar */}
@@ -236,7 +241,7 @@ export const ExpensesView = () => {
                     </div>
                   </TableCell>
                   <TableCell className="font-mono text-slate-900 text-base font-extrabold">
-                    ${exp.amount.toLocaleString()}
+                    {formatPKR(exp.amount)}
                   </TableCell>
                   <TableCell>
                     <div className="text-xs text-slate-700">
@@ -326,10 +331,10 @@ export const ExpensesView = () => {
             </Select>
 
             <Input
-              label="Amount ($ USD)"
+              label="Amount (PKR)"
               type="number"
               prefix="$"
-              placeholder="e.g. 2400"
+              placeholder="e.g. 50000"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
               required
