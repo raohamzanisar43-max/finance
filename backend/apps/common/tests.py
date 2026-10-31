@@ -820,3 +820,72 @@ class MultiSheetWorkbookTests(PortalTestCase):
         res = self.upload('budgets')
         self.assertEqual(res.status_code, 400)
         self.assertIn('None of the', res.data['detail'])
+
+
+class MonthlySalaryWorkbookTests(PortalTestCase):
+    """'Acknowledgement_Salary_Sheet.xlsx': a filled September sheet plus blank October/November forms."""
+    EMP = 'Employee Salary Cheque Acknowledgement'
+    STI = 'Stipend Cheque Acknowledgement'
+    HEAD = [None, 'Date', 'Employee Name', 'Cheque Number ', 'Cheque Date', EMP, STI, 'Basic Salary',
+            'Conveyance Allowance', 'Extra Expenses', 'Gross Salary  ', 'Income tax', 'Net Salary']
+
+    def build(self):
+        import io
+        from openpyxl import Workbook
+        d = datetime.date
+        wb = Workbook()
+        sep = wb.active
+        sep.title = 'Salary Sheet OF September'
+        sep.append([None, 'ACKNOWLEDGEMENT SALARY SHEET'])
+        sep.append([])
+        sep.append(self.HEAD)
+        # Excel (US locale) stored 1 October typed as 1/10/2026 as 10 January.
+        sep.append([None, d(2026, 1, 10), 'Sundas Qayyum', 70378403, d(2026, 1, 10), self.EMP, None, 70000, 10000, None, 70000, 200, 79800])
+        # Conveyance-only stipend: the 20000 sits in the allowance column, basic is blank.
+        sep.append([None, '16/10/2026', 'Mohsin Khan', None, None, None, self.STI, None, 20000, None, 20000, None, 20000])
+        sep.append([None, None, 'Grand Total', None, None, None, None, 70000, 20000, None, 90000, 200, 99800])
+        for month in ('October', 'November'):                   # blank forms: names only
+            ws = wb.create_sheet(f'Salary Sheet OF {month}')
+            ws.append([None, 'ACKNOWLEDGEMENT SALARY SHEET'])
+            ws.append(self.HEAD[:1] + self.HEAD[1:])
+            ws.append([None, None, 'Sundas Qayyum', None, None, self.EMP])
+            ws.append([None, None, 'Mohsin Khan', None, None, None, self.STI])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    def upload(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.as_role('manager').post('/api/import/payroll/',
+                                            {'file': SimpleUploadedFile('Acknowledgement_Salary_Sheet.xlsx', self.build())},
+                                            format='multipart')
+
+    def test_blank_forms_skipped_and_month_taken_from_sheet_name(self):
+        res = self.upload()
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['imported'], 2)
+        self.assertEqual({s['sheet'] for s in res.data['skipped_sheets']},
+                         {'Salary Sheet OF October', 'Salary Sheet OF November'})
+        self.assertIn('no amounts filled in yet', res.data['detail'])
+        self.assertEqual(set(PayrollEntry.objects.values_list('pay_period', flat=True)), {'September 2026'})
+
+    def test_swapped_excel_dates_are_corrected_to_the_real_date(self):
+        self.upload()
+        sundas = PayrollEntry.objects.get(employee_name='Sundas Qayyum')
+        self.assertEqual((sundas.payment_date, sundas.cheque_date), (datetime.date(2026, 10, 1), datetime.date(2026, 10, 1)))
+        # An unambiguous date (day > 12) is left alone.
+        self.assertEqual(PayrollEntry.objects.get(employee_name='Mohsin Khan').payment_date, datetime.date(2026, 10, 16))
+
+    def test_conveyance_only_stipend_is_not_double_counted_and_totals_match_the_sheet(self):
+        self.upload()
+        mohsin = PayrollEntry.objects.get(employee_name='Mohsin Khan')
+        self.assertEqual((mohsin.gross_salary, mohsin.allowances, mohsin.net_salary),
+                         (Decimal('0'), Decimal('20000'), Decimal('20000')))
+        net_total = sum(e.net_salary for e in PayrollEntry.objects.all())
+        self.assertEqual(net_total, Decimal('99800'))              # = the sheet's own Grand Total net
+
+    def test_a_row_with_neither_basic_nor_allowance_is_still_rejected_when_partially_filled(self):
+        res = self.as_role('manager').post('/api/payroll/', {
+            'employee_name': 'X', 'designation': 'Y', 'department': 'Z', 'gross_salary': '0',
+            'pay_period': 'Jan'})
+        self.assertEqual(res.status_code, 400)

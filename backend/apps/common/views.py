@@ -116,9 +116,14 @@ class ImportView(_ImportBase):
         sheet_note = ''
         if len(used) > 1 or skipped:
             sheet_note = ' (' + ', '.join(f"{s['sheet']}: {s['rows']}" for s in used) + ')'
+        skipped_note = ''
+        if skipped:
+            shown = '; '.join(f"{s['sheet']} ({s['reason']})" for s in skipped[:3])
+            more = f' and {len(skipped) - 3} more' if len(skipped) > 3 else ''
+            skipped_note = f' Skipped: {shown}{more}.'
         log_action(request, 'Imported Data', f'Imported {count} {dataset["label"]} from {upload.name}{sheet_note}')
         return Response({
-            'detail': f'Imported {count} {dataset["label"]} successfully.' + sheet_note,
+            'detail': f'Imported {count} {dataset["label"]} successfully.' + sheet_note + skipped_note,
             'imported': count,
             'ignored_columns': ignored,
             'sheets': used,

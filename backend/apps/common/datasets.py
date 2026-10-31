@@ -110,8 +110,31 @@ PAYROLL_EXAMPLES = [
 ]
 
 
+def _fix_swapped_dates(payload):
+    """
+    Excel on a US-locale PC stores '1/10/2026' (1 October) as 10 January. If a payment/cheque date is
+    far from the pay month but swapping day and month lands next to it, the swap is the real date.
+    """
+    match = _MONTH_YEAR.search(payload.get('pay_period', '') or '')
+    if not match:
+        return
+    target = int(match.group(2)) * 12 + list(_MONTH_NAMES).index(match.group(1)[:3].lower()) + 1
+    for key in ('payment_date', 'cheque_date'):
+        try:
+            value = datetime.date.fromisoformat(payload.get(key) or '')
+        except ValueError:
+            continue
+        if value.day > 12:
+            continue
+        swapped = datetime.date(value.year, value.day, value.month)
+        distance = lambda d: abs(d.year * 12 + d.month - target)
+        if distance(value) > 2 and distance(swapped) <= 2:
+            payload[key] = swapped.isoformat()
+
+
 def _prepare_payroll(payload):
     """Turn the sheet's helper columns into model fields."""
+    _fix_swapped_dates(payload)
     employee_ack = (payload.pop('_employee_ack', '') or '').strip()
     stipend_ack = (payload.pop('_stipend_ack', '') or '').strip()
     ack_type = (payload.pop('_ack_type', '') or '').strip().lower()
@@ -119,9 +142,15 @@ def _prepare_payroll(payload):
         stipend_ack = stipend_ack or 'Stipend'
     gross = payload.pop('_gross_salary', None)
 
-    # If the sheet has no Basic Salary column, its Gross Salary is the salary.
+    # If a row has no Basic Salary, derive it from the sheet's Gross Salary: gross minus any
+    # allowance, so a stipend paid entirely as conveyance is not counted twice.
     if not payload.get('gross_salary') and gross:
-        payload['gross_salary'] = CURRENCY_NOISE.sub('', gross)
+        try:
+            gross_value = Decimal(CURRENCY_NOISE.sub('', gross))
+            allowance = Decimal(CURRENCY_NOISE.sub('', payload.get('allowances') or '0') or '0')
+            payload['gross_salary'] = str(max(gross_value - allowance, Decimal('0')))
+        except InvalidOperation:
+            payload['gross_salary'] = gross   # let the serializer report it
 
     if not payload.get('payee_type'):
         payload['payee_type'] = 'Stipend' if stipend_ack else 'Employee'
@@ -140,6 +169,8 @@ _MONTH = re.compile(r'month\s*(?:of)?\s*[:\-]?\s*([A-Za-z]{3,9})\s*,?\s*(\d{4})?
 
 _MONTH_YEAR = re.compile(
     r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*[-,]?\s*(\d{4})\b', re.I)
+_MONTH_ONLY = re.compile(
+    r'\b(january|february|march|april|may|june|july|august|september|october|november|december)\b', re.I)
 _MONTH_NAMES = {m[:3].lower(): m for m in (
     'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
     'October', 'November', 'December')}
@@ -157,6 +188,11 @@ def _payroll_context(banner_cells):
         match = _MONTH_YEAR.search(cell)
         if match:
             return {'pay_period': f'{_MONTH_NAMES[match.group(1)[:3].lower()]} {match.group(2)}'}
+    # Sheet named only by month ("Salary Sheet OF September"): assume the current year.
+    for cell in reversed(banner_cells):
+        match = _MONTH_ONLY.search(cell)
+        if match:
+            return {'pay_period': f'{_MONTH_NAMES[match.group(1)[:3].lower()]} {datetime.date.today().year}'}
     return {}
 
 
@@ -233,6 +269,7 @@ DATASETS = {
         'context': _payroll_context,
         'prepare': _prepare_payroll,
         'key_field': 'employee_name',
+        'require_any': ['gross_salary', '_gross_salary', 'allowances', 'extra_expenses', 'tax_deducted'],
         'sum_columns': (6, 7, 8, 9, 10, 11),
         'label_column': 1,
     },

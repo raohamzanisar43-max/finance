@@ -186,6 +186,7 @@ def run_import(dataset, upload, request_user, request_role, options=None):
     prepare_fn = dataset.get('prepare')
     context_fn = dataset.get('context')
     key_field = dataset.get('key_field')
+    require_any = dataset.get('require_any')
     fallbacks = dataset.get('fallback_for', {})
 
     probe = serializer_class()
@@ -226,6 +227,7 @@ def run_import(dataset, upload, request_user, request_role, options=None):
 
         ignored_all |= {h for h in header if h and h not in writable and h not in carry}
         before = len(valid)
+        blank_rows = 0
         for sheet_row, cells in numbered[header_index + 1:]:
             payload = {}
             for key, value in zip(header, cells):
@@ -241,6 +243,10 @@ def run_import(dataset, upload, request_user, request_role, options=None):
                 continue
             if _is_summary_row(cells, payload, key_field):
                 continue
+            # A pre-filled form line (names, but no amounts yet) is not a record.
+            if require_any and not any(payload.get(c) for c in require_any):
+                blank_rows += 1
+                continue
             for key, value in defaults.items():
                 if not payload.get(key):
                     payload[key] = value
@@ -255,7 +261,12 @@ def run_import(dataset, upload, request_user, request_role, options=None):
                 if multi:
                     entry['sheet'] = title
                 problems.append(entry)
-        imported_sheets.append({'sheet': title, 'rows': len(valid) - before})
+        imported_sheets.append({'sheet': title, 'rows': len(valid) - before, 'blank': blank_rows})
+
+    for s in imported_sheets:
+        if not s['rows'] and s['blank']:
+            skipped_sheets.append({'sheet': s['sheet'],
+                                   'reason': f"no amounts filled in yet ({s['blank']} blank rows)"})
 
     if not imported_sheets:
         names = ', '.join(s['sheet'] for s in skipped_sheets)
@@ -267,7 +278,7 @@ def run_import(dataset, upload, request_user, request_role, options=None):
     if problems:
         raise ImportValidationError(problems, len(valid) + len(problems))
     if not valid:
-        raise ImportFileError('No data rows were found to import.')
+        raise ImportFileError('No rows with data were found to import (rows with names but no amounts are skipped).')
 
     extra = dataset['extra'](request_user, request_role, options)
     with transaction.atomic():

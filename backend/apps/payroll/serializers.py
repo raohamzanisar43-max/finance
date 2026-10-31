@@ -18,8 +18,9 @@ class PayrollCreateSerializer(serializers.ModelSerializer):
                   'payment_date', 'cheque_number', 'cheque_date', 'payment_mode', 'payment_status', 'notes']
 
     def validate_gross_salary(self, value):
-        if value <= 0:
-            raise serializers.ValidationError('Salary must be greater than zero.')
+        # Basic may be 0 when the whole payment is an allowance (e.g. a conveyance-only stipend).
+        if value < 0:
+            raise serializers.ValidationError('Basic salary cannot be negative.')
         return value
 
     def _non_negative(self, value, label):
@@ -41,6 +42,8 @@ class PayrollCreateSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         earnings = attrs.get('gross_salary', 0) + (attrs.get('allowances') or 0)
+        if earnings <= 0:
+            raise serializers.ValidationError({'gross_salary': 'Total earnings must be greater than zero.'})
         deductions = (attrs.get('tax_deducted') or 0) + (attrs.get('other_deductions') or 0)
         if deductions > earnings:
             raise serializers.ValidationError({'other_deductions': 'Deductions cannot exceed total earnings.'})
