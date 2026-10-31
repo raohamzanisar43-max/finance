@@ -102,7 +102,7 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
             <span className="font-medium">
-              Upload your own register as-is: title lines above the column headings and TOTAL rows are skipped automatically.
+              Upload your own file as-is, even a workbook with many sheets: sheets that match are imported, the others are skipped. Title lines above the headings, empty numbered rows and TOTAL rows are ignored.
               Amounts in PKR (650 or Rs 1,25,000); dates like 18-Oct-2026, 31/12/2026 or 2026-12-31.
             </span>
             <Button size="xs" variant="secondary" onClick={downloadTemplate}>
@@ -164,12 +164,12 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
                 <div className="mt-3 max-h-56 overflow-y-auto rounded-lg bg-white border border-rose-200">
                   <table className="w-full text-xs">
                     <thead className="bg-rose-100 text-rose-900">
-                      <tr><th className="text-left p-2 w-16">Row</th><th className="text-left p-2">Problem</th></tr>
+                      <tr><th className="text-left p-2 w-40">Sheet · Row</th><th className="text-left p-2">Problem</th></tr>
                     </thead>
                     <tbody>
                       {result.rowErrors.map(r => (
                         <tr key={r.row} className="border-t border-rose-100 align-top">
-                          <td className="p-2 font-mono font-bold">{r.row}</td>
+                          <td className="p-2 font-mono font-bold">{r.sheet ? `${r.sheet} · ` : ''}{r.row}</td>
                           <td className="p-2">
                             {Object.entries(r.errors).map(([field, msg]) => (
                               <div key={field}><strong>{field.replace(/_/g, ' ')}:</strong> {msg}</div>

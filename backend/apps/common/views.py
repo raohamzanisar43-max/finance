@@ -100,7 +100,7 @@ class ImportView(_ImportBase):
         try:
             options = {name: str(request.data.get(name, '')).lower() in ('1', 'true', 'yes')
                        for name in dataset.get('options', [])}
-            count, ignored = run_import(dataset, upload, request.user, get_role(request), options)
+            count, ignored, used, skipped = run_import(dataset, upload, request.user, get_role(request), options)
         except ImportFileError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except ImportValidationError as exc:
@@ -113,11 +113,16 @@ class ImportView(_ImportBase):
                 'row_errors': exc.problems,
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        log_action(request, 'Imported Data', f'Imported {count} {dataset["label"]} from {upload.name}')
+        sheet_note = ''
+        if len(used) > 1 or skipped:
+            sheet_note = ' (' + ', '.join(f"{s['sheet']}: {s['rows']}" for s in used) + ')'
+        log_action(request, 'Imported Data', f'Imported {count} {dataset["label"]} from {upload.name}{sheet_note}')
         return Response({
-            'detail': f'Imported {count} {dataset["label"]} successfully.',
+            'detail': f'Imported {count} {dataset["label"]} successfully.' + sheet_note,
             'imported': count,
             'ignored_columns': ignored,
+            'sheets': used,
+            'skipped_sheets': skipped,
         }, status=status.HTTP_201_CREATED)
 
 

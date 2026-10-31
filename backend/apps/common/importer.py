@@ -63,11 +63,15 @@ def _cell(value):
     return str(value).strip()
 
 
-def read_raw_rows(upload):
-    """Return every non-empty row of the file as lists of cleaned strings."""
+def read_sheets(upload):
+    """
+    Return [(sheet_title, numbered_rows)] for every sheet that has content.
+    A CSV is a single sheet. Rows are lists of cleaned strings; numbers are 1-based sheet rows.
+    """
     if upload.size > MAX_FILE_BYTES:
         raise ImportFileError('File is too large (maximum 2 MB).')
     name = (upload.name or '').lower()
+    raw_sheets = []
 
     if name.endswith('.csv'):
         data = upload.read()
@@ -75,24 +79,28 @@ def read_raw_rows(upload):
             text = data.decode('utf-8-sig')
         except UnicodeDecodeError:
             text = data.decode('cp1252', errors='replace')
-        raw_rows = list(csv.reader(io.StringIO(text)))
+        raw_sheets.append(('CSV', list(csv.reader(io.StringIO(text)))))
     elif name.endswith('.xlsx'):
         from openpyxl import load_workbook
         try:
             workbook = load_workbook(upload, read_only=True, data_only=True)
         except Exception:
             raise ImportFileError('Could not read this Excel file. Save it as .xlsx and try again.')
-        sheet = workbook.active
-        raw_rows = [list(row) for row in sheet.iter_rows(values_only=True)]
+        for sheet in workbook.worksheets:
+            raw_sheets.append((sheet.title, [list(row) for row in sheet.iter_rows(values_only=True)]))
         workbook.close()
     else:
         raise ImportFileError('Unsupported file type. Upload a .csv or .xlsx file.')
 
-    raw_rows = [[_cell(c) for c in row] for row in raw_rows]
-    numbered = [(i + 1, row) for i, row in enumerate(raw_rows) if any(row)]
-    if not numbered:
+    sheets = []
+    for title, raw_rows in raw_sheets:
+        cleaned = [[_cell(c) for c in row] for row in raw_rows]
+        numbered = [(i + 1, row) for i, row in enumerate(cleaned) if any(row)]
+        if numbered:
+            sheets.append((title, numbered))
+    if not sheets:
         raise ImportFileError('The file is empty.')
-    return numbered
+    return sheets
 
 
 def _canonical(key, aliases):
@@ -162,68 +170,98 @@ def _is_summary_row(cells, payload, key_field):
 
 def run_import(dataset, upload, request_user, request_role, options=None):
     """
-    Validate and save every row of `upload` for `dataset` (a registry entry).
-    Returns (imported_count, ignored_columns). Raises ImportFileError for a bad
-    file, or ImportValidationError carrying the per-row problems.
+    Validate and save every row of every matching sheet in `upload` for `dataset`.
+
+    A workbook may hold many sheets (e.g. an HR master file with employees, attendance and
+    two monthly expense registers). Each sheet is checked on its own: sheets whose headings
+    fit this dataset are imported, the others are skipped and reported.
+
+    Returns (imported_count, ignored_columns, sheet_summary, skipped_sheets).
+    Raises ImportFileError for an unusable file, or ImportValidationError with per-row problems.
     """
     options = options or {}
     serializer_class = dataset['serializer']
     aliases = dataset.get('aliases', {})
     defaults_fn = dataset.get('defaults')
     prepare_fn = dataset.get('prepare')
+    context_fn = dataset.get('context')
     key_field = dataset.get('key_field')
+    fallbacks = dataset.get('fallback_for', {})
 
     probe = serializer_class()
     writable = {name: f for name, f in probe.fields.items() if not f.read_only}
     carry = set(dataset.get('carry', ()))
     known = set(writable) | carry
 
-    numbered = read_raw_rows(upload)
-    header_index, header = find_header(numbered, known, aliases)
-    body = numbered[header_index + 1:]
-    if not body:
-        raise ImportFileError('The file has a header row but no data rows.')
+    sheets = read_sheets(upload)
+    multi = len(sheets) > 1
+    problems, valid, ignored_all = [], [], set()
+    imported_sheets, skipped_sheets = [], []
 
-    defaults = defaults_fn(request_user) if defaults_fn else {}
-    # Values found in the banner above the header (e.g. "Month of September 2026").
-    context_fn = dataset.get('context')
-    if context_fn:
-        banner = [cell for _, row in numbered[:header_index] for cell in row if cell]
-        for key, value in (context_fn(banner) or {}).items():
-            defaults[key] = value   # the sheet's own banner beats the built-in default
-    fallbacks = dataset.get('fallback_for', {})
-    required = [n for n, f in writable.items() if f.required and n not in defaults]
-    missing = [c for c in required if c not in header and fallbacks.get(c) not in header]
-    if missing:
-        raise ImportFileError('Missing required column(s): ' + ', '.join(missing) +
-                              '. Download the template to see the expected columns.')
-    ignored = sorted({h for h in header if h and h not in writable})
-
-    problems, valid = [], []
-    for sheet_row, cells in body:
-        payload = {}
-        for key, value in zip(header, cells):
-            if key in writable:
-                cleaned = _clean_value(writable[key], value)
-                # An empty optional cell means "not provided" so defaults apply.
-                if cleaned != '' or writable[key].required:
-                    payload[key] = cleaned
-            elif key in carry and value != '':
-                payload[key] = value   # helper column consumed by the dataset's prepare()
-        if _is_summary_row(cells, payload, key_field):
+    for title, numbered in sheets:
+        try:
+            header_index, header = find_header(numbered, known, aliases)
+        except ImportFileError as exc:
+            if not multi:
+                raise
+            skipped_sheets.append({'sheet': title, 'reason': 'no matching column headings'})
             continue
-        for key, value in defaults.items():
-            if not payload.get(key):
-                payload[key] = value
-        if prepare_fn:
-            payload = prepare_fn(payload)
 
-        serializer = serializer_class(data=payload)
-        if serializer.is_valid():
-            valid.append(serializer)
-        else:
-            problems.append({'row': sheet_row, 'errors': _format_errors(serializer.errors)})
+        defaults = defaults_fn(request_user) if defaults_fn else {}
+        # Values found in the banner above the header (e.g. "Month of September 2026"),
+        # or in the sheet's own name (e.g. "Salary Sep 2026").
+        if context_fn:
+            banner = [cell for _, row in numbered[:header_index] for cell in row if cell] + [title]
+            for key, value in (context_fn(banner) or {}).items():
+                defaults[key] = value   # the sheet's own banner beats the built-in default
 
+        required = [n for n, f in writable.items() if f.required and n not in defaults]
+        missing = [c for c in required if c not in header and fallbacks.get(c) not in header]
+        if missing:
+            if not multi:
+                raise ImportFileError('Missing required column(s): ' + ', '.join(missing) +
+                                      '. Download the template to see the expected columns.')
+            skipped_sheets.append({'sheet': title, 'reason': 'missing column(s): ' + ', '.join(missing)})
+            continue
+
+        ignored_all |= {h for h in header if h and h not in writable and h not in carry}
+        before = len(valid)
+        for sheet_row, cells in numbered[header_index + 1:]:
+            payload = {}
+            for key, value in zip(header, cells):
+                if key in writable:
+                    cleaned = _clean_value(writable[key], value)
+                    # An empty optional cell means "not provided" so defaults apply.
+                    if cleaned != '' or writable[key].required:
+                        payload[key] = cleaned
+                elif key in carry and value != '':
+                    payload[key] = value   # helper column consumed by the dataset's prepare()
+            # Pre-numbered empty lines of a register (only an S. No. filled) are not records.
+            if not any(payload.values()):
+                continue
+            if _is_summary_row(cells, payload, key_field):
+                continue
+            for key, value in defaults.items():
+                if not payload.get(key):
+                    payload[key] = value
+            if prepare_fn:
+                payload = prepare_fn(payload)
+
+            serializer = serializer_class(data=payload)
+            if serializer.is_valid():
+                valid.append(serializer)
+            else:
+                entry = {'row': sheet_row, 'errors': _format_errors(serializer.errors)}
+                if multi:
+                    entry['sheet'] = title
+                problems.append(entry)
+        imported_sheets.append({'sheet': title, 'rows': len(valid) - before})
+
+    if not imported_sheets:
+        names = ', '.join(s['sheet'] for s in skipped_sheets)
+        raise ImportFileError(
+            f'None of the {len(sheets)} sheets in this file look like {dataset["label"]} '
+            f'(checked: {names}). Download the template to see the expected columns.')
     if len(valid) + len(problems) > MAX_ROWS:
         raise ImportFileError(f'Too many rows. Import at most {MAX_ROWS} rows at a time.')
     if problems:
@@ -235,4 +273,4 @@ def run_import(dataset, upload, request_user, request_role, options=None):
     with transaction.atomic():
         for serializer in valid:
             serializer.save(**extra)
-    return len(valid), ignored
+    return len(valid), sorted(ignored_all), [s for s in imported_sheets if s['rows']], skipped_sheets

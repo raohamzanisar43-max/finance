@@ -756,3 +756,67 @@ class AcknowledgementSalarySheetTests(PortalTestCase):
         self.assertIn('Pens', descriptions)
         self.assertNotIn('Old', descriptions)
         self.assertEqual(self.as_role('staff').get('/api/export/nope/').status_code, 404)
+
+
+class MultiSheetWorkbookTests(PortalTestCase):
+    """An HR master workbook: many unrelated sheets plus the expense registers and the salary sheet."""
+
+    def build_workbook(self):
+        import io
+        from openpyxl import Workbook
+        d = datetime.date
+        wb = Workbook()
+        summary = wb.active
+        summary.title = 'Summary'
+        summary.append(['HR Master File - Summary'])
+        summary.append(['Headcount', 20])
+        master = wb.create_sheet('Employee Master')
+        master.append(['Company'])
+        master.append(['S.No', 'Full Name', 'Designation', 'Type', 'CNIC', 'Pay Status'])
+        master.append([1, 'Someone', 'Dev', 'Intern', '35201-1111111-1', 'Paid'])
+        sep = wb.create_sheet('Expenses Register September')
+        sep.append(['EXTRA EXPENSES REGISTER'])
+        sep.append(['S. No.', 'Date', 'Expense Category', 'Item / Expense Description', 'Total Amount (PKR)', 'Remarks'])
+        sep.append([1, d(2026, 9, 5), 'Extra Expense', 'InDrive Ride', 400, 'Travel'])
+        sep.append([2, None, None, None, None, None])           # pre-numbered empty line
+        sep.append([None, None, None, 'Total', 400, None])
+        octo = wb.create_sheet('Expenses Register October')      # an empty first column, like the real file
+        octo.append([None, 'STATIONERY ITEMS & EXTRA EXPENSES REGISTER'])
+        octo.append([None, 'S. No.', 'Date', 'Expense Category', 'Item / Expense Description', 'Total Amount (PKR)'])
+        octo.append([None, 1, d(2026, 10, 18), 'Stationery', 'Pen Jar', 690])
+        sal = wb.create_sheet('Salary Sep 2026')
+        sal.append(['Acknowledgement Salary Sheet'])
+        sal.append(['Date', 'Employee Name', 'Cheque No', 'Acknowledgement Type', 'Basic Salary', 'Conveyance Allowance',
+                    'Gross Salary', 'Income Tax', 'Net Salary'])
+        sal.append([d(2026, 10, 1), 'Laiba Noor', 70378418, 'Stipend', 20000, 10000, 20000, None, 30000])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    def upload(self, dataset, role='cfo'):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.as_role(role).post(f'/api/import/{dataset}/',
+                                       {'file': SimpleUploadedFile('hr_master.xlsx', self.build_workbook())},
+                                       format='multipart')
+
+    def test_expenses_come_from_every_matching_sheet_and_others_are_skipped(self):
+        res = self.upload('expenses')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['imported'], 2)
+        self.assertEqual({s['sheet'] for s in res.data['sheets']},
+                         {'Expenses Register September', 'Expenses Register October'})
+        skipped = {s['sheet'] for s in res.data['skipped_sheets']}
+        self.assertTrue({'Summary', 'Employee Master', 'Salary Sep 2026'} <= skipped)
+        self.assertEqual(Expense.objects.get(description='Pen Jar').expense_date, datetime.date(2026, 10, 18))
+
+    def test_salary_sheet_found_among_other_sheets_with_month_from_sheet_name(self):
+        res = self.upload('payroll')
+        self.assertEqual(res.status_code, 201, res.data)
+        laiba = PayrollEntry.objects.get(employee_name='Laiba Noor')
+        self.assertEqual((laiba.pay_period, laiba.payee_type, laiba.net_salary, laiba.cheque_number),
+                         ('September 2026', 'Stipend', Decimal('30000'), '70378418'))
+
+    def test_workbook_with_no_matching_sheet_gives_a_clear_error(self):
+        res = self.upload('budgets')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('None of the', res.data['detail'])

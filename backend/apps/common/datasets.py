@@ -114,6 +114,9 @@ def _prepare_payroll(payload):
     """Turn the sheet's helper columns into model fields."""
     employee_ack = (payload.pop('_employee_ack', '') or '').strip()
     stipend_ack = (payload.pop('_stipend_ack', '') or '').strip()
+    ack_type = (payload.pop('_ack_type', '') or '').strip().lower()
+    if 'stipend' in ack_type:
+        stipend_ack = stipend_ack or 'Stipend'
     gross = payload.pop('_gross_salary', None)
 
     # If the sheet has no Basic Salary column, its Gross Salary is the salary.
@@ -135,14 +138,25 @@ def _prepare_payroll(payload):
 _MONTH = re.compile(r'month\s*(?:of)?\s*[:\-]?\s*([A-Za-z]{3,9})\s*,?\s*(\d{4})?', re.I)
 
 
+_MONTH_YEAR = re.compile(
+    r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*[-,]?\s*(\d{4})\b', re.I)
+_MONTH_NAMES = {m[:3].lower(): m for m in (
+    'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+    'October', 'November', 'December')}
+
+
 def _payroll_context(banner_cells):
-    """Read 'Month of September 2026' from the banner above the column headings."""
+    """Read the pay month from 'Month of September 2026' or a name like 'Salary Sep 2026'."""
     for cell in banner_cells:
         match = _MONTH.search(cell)
-        if match:
-            month = match.group(1).capitalize()
+        if match and match.group(1)[:3].lower() in _MONTH_NAMES:
+            month = _MONTH_NAMES[match.group(1)[:3].lower()]
             year = match.group(2) or str(datetime.date.today().year)
             return {'pay_period': f'{month} {year}'}
+    for cell in banner_cells:
+        match = _MONTH_YEAR.search(cell)
+        if match:
+            return {'pay_period': f'{_MONTH_NAMES[match.group(1)[:3].lower()]} {match.group(2)}'}
     return {}
 
 
@@ -186,7 +200,7 @@ DATASETS = {
         'examples': EXPENSE_EXAMPLES,
         'aliases': _aliases(EXPENSE_HEADERS, EXPENSE_COLUMNS, {
             'date': 'expense_date', 'qty': 'quantity', 'category': 'category', 'remarks': 'notes',
-            'total': 'amount', 'amount': 'amount',
+            'total': 'amount', 'amount': 'amount', 'name': 'paid_by',
         }),
         'defaults': lambda user: {'department': _department(user), 'category': 'Other'},
         'prepare': _prepare_expense,
@@ -211,9 +225,9 @@ DATASETS = {
             'salary': 'gross_salary', 'gross_salary': '_gross_salary', 'tax': 'tax_deducted',
             'deductions': 'other_deductions', 'status': 'payment_status', 'month': 'pay_period',
             'remarks': 'notes', 'conveyance': 'allowances', 'allowance': 'allowances', 'date': 'payment_date',
-            'cheque_no': 'cheque_number', 'cheque': 'cheque_number',
+            'cheque_no': 'cheque_number', 'cheque': 'cheque_number', 'acknowledgement_type': '_ack_type',
         }),
-        'carry': ['_employee_ack', '_stipend_ack', '_gross_salary'],
+        'carry': ['_employee_ack', '_stipend_ack', '_gross_salary', '_ack_type'],
         'fallback_for': {'gross_salary': '_gross_salary'},
         'defaults': _payroll_defaults,
         'context': _payroll_context,
