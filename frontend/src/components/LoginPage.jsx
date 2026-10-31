@@ -213,7 +213,8 @@ export const LoginPage = ({ onLogin }) => {
             </button>
           </form>
 
-          {/* ── Demo Quick Login ── */}
+          {/* ── Demo Quick Login (local development only; demo users are not seeded in production) ── */}
+          {import.meta.env.DEV && (
           <div className="mt-8">
             <div className="flex items-center gap-3 mb-4">
               <div className="flex-1 h-px bg-slate-800" />
@@ -256,6 +257,7 @@ export const LoginPage = ({ onLogin }) => {
               ))}
             </div>
           </div>
+          )}
         </div>
 
         {/* ── Footer ── */}
