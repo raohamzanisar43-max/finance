@@ -21,6 +21,7 @@ export const PayrollView = () => {
     locations,
     addPayrollEntry,
     userRole,
+    markPayrollPaid,
     totalPayrollSpend
   } = useFinance();
 
@@ -32,7 +33,7 @@ export const PayrollView = () => {
     designation: '',
     department: departments[0] || 'Engineering',
     location: locations[0] || 'Islamabad',
-    payPeriod: new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+    payPeriod: new Date().toISOString().slice(0, 7),   // <input type="month"> value, e.g. 2026-09
     basicSalary: '',
     allowances: '',
     taxDeducted: '',
@@ -49,6 +50,15 @@ export const PayrollView = () => {
   const [formData, setFormData] = useState(emptyForm);
   const earnings = (Number(formData.basicSalary) || 0) + (Number(formData.allowances) || 0);
   const previewNet = earnings - (Number(formData.taxDeducted) || 0) - (Number(formData.otherDeductions) || 0);
+
+  // ── Month filter: every month's sheet lives side by side ──
+  const [month, setMonth] = useState('All');
+  const monthStart = (label) => { const d = new Date(`${label} 1`); return Number.isNaN(d.getTime()) ? 0 : d.getTime(); };
+  const months = [...new Set(payroll.map(p => p.payPeriod).filter(Boolean))].sort((a, b) => monthStart(b) - monthStart(a));
+  const rows = month === 'All' ? payroll : payroll.filter(p => p.payPeriod === month);
+  const unpaidRows = rows.filter(p => p.paymentStatus !== 'Paid');
+  const canPay = ['cfo', 'admin'].includes(userRole);
+  const monthLabel = month === 'All' ? 'All months' : month;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -73,7 +83,7 @@ export const PayrollView = () => {
           <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
             Monthly Salaried Payroll
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-mono font-bold">
-              August 2026 Cycle
+              {monthLabel}
             </span>
           </h2>
           <p className="text-xs text-slate-600 font-medium mt-1">
@@ -83,14 +93,14 @@ export const PayrollView = () => {
 
         <div className="flex items-center gap-3">
           <div className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs shadow-xs">
-            <span className="text-slate-500 font-medium">Total Monthly Cost: </span>
-            <span className="amount-mono text-emerald-700 font-extrabold">{formatPKR(totalPayrollSpend)}</span>
+            <span className="text-slate-500 font-medium">Total cost ({monthLabel}): </span>
+            <span className="amount-mono text-emerald-700 font-extrabold">{formatPKR(rows.reduce((a, p) => a + p.grossSalary, 0))}</span>
           </div>
 
           {['manager', 'cfo', 'admin'].includes(userRole) && (
             <div className="flex flex-wrap items-center gap-2">
               <ImportButton dataset="payroll" label="Payroll Entries" />
-                  <ExportButton dataset="payroll" />
+                  <ExportButton dataset="payroll" period={month === 'All' ? '' : month} />
               <button
               onClick={() => setIsModalOpen(true)}
               className="btn btn-primary text-xs shadow-sm"
@@ -101,6 +111,38 @@ export const PayrollView = () => {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Month toolbar */}
+      <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor="payroll-month" className="text-xs font-bold text-slate-700 uppercase">Month</label>
+          <select
+            id="payroll-month"
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+            className="input-field w-auto font-medium"
+          >
+            <option value="All">All months</option>
+            {months.map(m => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <span className="text-xs text-slate-500 font-medium">
+            {rows.length} {rows.length === 1 ? 'entry' : 'entries'} · {unpaidRows.length} unpaid
+          </span>
+        </div>
+        {canPay && month !== 'All' && unpaidRows.length > 0 && (
+          <button
+            className="btn btn-primary text-xs shadow-sm"
+            onClick={async () => {
+              if (window.confirm(`Mark all ${unpaidRows.length} unpaid ${month} salary entries as paid?`)) {
+                await markPayrollPaid({ pay_period: month });
+              }
+            }}
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            Mark {month} as Paid
+          </button>
+        )}
       </div>
 
       {/* Payroll Table */}
@@ -122,7 +164,7 @@ export const PayrollView = () => {
               </tr>
             </thead>
             <tbody>
-              {payroll.map(pay => (
+              {rows.map(pay => (
                 <tr key={pay.id}>
                   <td className="font-mono text-xs font-bold text-emerald-700">{pay.id}</td>
                   <td>
@@ -164,6 +206,14 @@ export const PayrollView = () => {
                         : 'bg-amber-50 text-amber-700 border-amber-200'
                     }`}>{pay.paymentStatus}</span>
                     {pay.paymentMode && <span className="block text-[10px] text-slate-500 mt-0.5">{pay.paymentMode}</span>}
+                    {canPay && pay.paymentStatus !== 'Paid' && (
+                      <button
+                        onClick={() => markPayrollPaid({ ids: [pay._pk] })}
+                        className="mt-1 text-[10px] font-bold text-emerald-700 underline hover:text-emerald-900"
+                      >
+                        Mark paid
+                      </button>
+                    )}
                   </td>
                   <td>
                     <button
@@ -177,27 +227,27 @@ export const PayrollView = () => {
                 </tr>
               ))}
             </tbody>
-            {payroll.length > 0 && (
+            {rows.length > 0 && (
               <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-extrabold text-slate-900">
                 <tr>
                   <td colSpan={3} className="py-3.5 px-4 uppercase tracking-wide text-xs">
-                    Grand Total ({payroll.length} {payroll.length === 1 ? 'employee' : 'employees'})
+                    Grand Total ({rows.length} {rows.length === 1 ? 'employee' : 'employees'})
                   </td>
                   <td className="py-3.5 px-4 amount-mono text-base text-emerald-700 whitespace-nowrap">
-                    {formatPKR(payroll.reduce((a, p) => a + p.grossSalary, 0))}
+                    {formatPKR(rows.reduce((a, p) => a + p.grossSalary, 0))}
                   </td>
                   <td className="py-3.5 px-4 amount-mono text-rose-700 whitespace-nowrap">
-                    {formatPKR(payroll.reduce((a, p) => a + p.taxDeducted + p.otherDeductions, 0))}
+                    {formatPKR(rows.reduce((a, p) => a + p.taxDeducted + p.otherDeductions, 0))}
                   </td>
                   <td className="py-3.5 px-4 amount-mono text-base whitespace-nowrap">
-                    {formatPKR(payroll.reduce((a, p) => a + p.netSalary, 0))}
+                    {formatPKR(rows.reduce((a, p) => a + p.netSalary, 0))}
                   </td>
                   <td colSpan={4} className="py-3.5 px-4 text-[11px] font-bold text-slate-600">
-                    <span className="text-emerald-700">Paid {formatPKR(payroll.filter(p => p.paymentStatus === 'Paid').reduce((a, p) => a + p.netSalary, 0))}</span>
+                    <span className="text-emerald-700">Paid {formatPKR(rows.filter(p => p.paymentStatus === 'Paid').reduce((a, p) => a + p.netSalary, 0))}</span>
                     {' · '}
-                    <span className="text-amber-700">Unpaid {formatPKR(payroll.filter(p => p.paymentStatus !== 'Paid').reduce((a, p) => a + p.netSalary, 0))}</span>
+                    <span className="text-amber-700">Unpaid {formatPKR(rows.filter(p => p.paymentStatus !== 'Paid').reduce((a, p) => a + p.netSalary, 0))}</span>
                     {' · '}
-                    <span className="text-slate-600">Extra expenses {formatPKR(payroll.reduce((a, p) => a + p.extraExpenses, 0))}</span>
+                    <span className="text-slate-600">Extra expenses {formatPKR(rows.reduce((a, p) => a + p.extraExpenses, 0))}</span>
                   </td>
                 </tr>
               </tfoot>
@@ -273,10 +323,10 @@ export const PayrollView = () => {
                 <div>
                   <label className="text-xs font-bold text-slate-700 uppercase">Month<span className="text-rose-500"> *</span></label>
                   <input
-                    type="text"
+                    type="month"
                     
                     required
-                    placeholder="e.g. October 2026"
+                    placeholder="e.g. 2026-10"
                     value={formData.payPeriod}
                     onChange={(e) => setFormData({ ...formData, payPeriod: e.target.value })}
                     className="input-field mt-1 "

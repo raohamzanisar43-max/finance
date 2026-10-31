@@ -1,9 +1,34 @@
 """Finance Portal — Payroll Service Serializers"""
+import re
+
 from rest_framework import serializers
 from .models import PayrollEntry
 
 
+MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+          'October', 'November', 'December']
+_ISO_MONTH = re.compile(r'^\s*(\d{4})[-/](\d{1,2})\s*$')
+_NAME_MONTH = re.compile(r'^\s*([A-Za-z]{3,9})\.?[\s,\-]*(\d{4})\s*$')
+
+
+def normalize_period(value):
+    """'2026-09', 'sep 2026', 'September, 2026' -> 'September 2026'. Anything else is kept as typed."""
+    text = str(value or '').strip()
+    match = _ISO_MONTH.match(text)
+    if match and 1 <= int(match.group(2)) <= 12:
+        return f'{MONTHS[int(match.group(2)) - 1]} {match.group(1)}'
+    match = _NAME_MONTH.match(text)
+    if match:
+        for name in MONTHS:
+            if name.lower().startswith(match.group(1).lower()[:3]) and name.lower().startswith(match.group(1).lower()):
+                return f'{name} {match.group(2)}'
+    return text
+
+
 class PayrollSerializer(serializers.ModelSerializer):
+    def validate_pay_period(self, value):
+        return normalize_period(value)
+
     class Meta:
         model  = PayrollEntry
         fields = '__all__'
@@ -16,6 +41,9 @@ class PayrollCreateSerializer(serializers.ModelSerializer):
         fields = ['employee_name', 'designation', 'department', 'location', 'gross_salary', 'allowances',
                   'extra_expenses', 'tax_deducted', 'other_deductions', 'pay_period', 'payee_type',
                   'payment_date', 'cheque_number', 'cheque_date', 'payment_mode', 'payment_status', 'notes']
+
+    def validate_pay_period(self, value):
+        return normalize_period(value)
 
     def validate_gross_salary(self, value):
         # Basic may be 0 when the whole payment is an allowance (e.g. a conveyance-only stipend).

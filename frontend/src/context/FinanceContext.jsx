@@ -409,6 +409,13 @@ export const FinanceProvider = ({ children }) => {
     return result;
   }, 'Payroll entry added'), [guard]);
 
+  const markPayrollPaid = useCallback((payload) => guard(async () => {
+    const res = await payrollAPI.markPaid(payload);
+    const list = await payrollAPI.list();
+    setPayroll((list?.results || list || []).map(normalizePayroll));
+    return res;
+  }, 'Salary marked as paid'), [guard]);
+
   // ── Projects ──────────────────────────────────────────────────────────────
   const addProject = useCallback((data) => guard(async () => {
     const result = await projectsAPI.create({
@@ -534,6 +541,7 @@ export const FinanceProvider = ({ children }) => {
       addVendorInvoice,
       markVendorInvoicePaid,
       addPayrollEntry,
+      markPayrollPaid,
       addProject,
       updateProjectStatus,
       addClientInvoice,

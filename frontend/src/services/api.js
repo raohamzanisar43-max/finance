@@ -201,6 +201,7 @@ export const payrollAPI = {
   list:    (params = '') => apiFetch(`payroll/?${params}`),
   create:  (data)        => apiFetch('payroll/', { method: 'POST', body: JSON.stringify(data) }),
   summary: ()            => apiFetch('payroll/summary/'),
+  markPaid: (payload)    => apiFetch('payroll/mark_paid/', { method: 'POST', body: JSON.stringify(payload) }),
 };
 
 // ─── Projects API ──────────────────────────────────────────────────────────

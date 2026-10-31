@@ -17,6 +17,7 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
   const { user } = useAuth();
   // CFO/Admin can load a register of already-approved spending in one step.
   const canPreApprove = dataset === 'expenses' && ['cfo', 'admin'].includes(user?.role);
+  const canMarkPaid = dataset === 'payroll' && ['cfo', 'admin'].includes(user?.role);
   const [markApproved, setMarkApproved] = useState(false);
   const inputRef = useRef(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -62,7 +63,7 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
     setBusy(true);
     setResult(null);
     try {
-      const res = await importAPI.upload(dataset, file, canPreApprove && markApproved ? { mark_approved: true } : {});
+      const res = await importAPI.upload(dataset, file, { ...(canPreApprove && markApproved ? { mark_approved: true } : {}), ...(canMarkPaid && markApproved ? { mark_paid: true } : {}) });
       notify('success', res.detail);
       await refreshData();
       close();
@@ -150,6 +151,21 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
               <span>
                 <strong>Mark all imported expenses as already approved</strong> (for past records that were
                 approved on paper). Leave unticked to send them through the normal approval flow.
+              </span>
+            </label>
+          )}
+
+          {canMarkPaid && (
+            <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={markApproved}
+                onChange={(e) => setMarkApproved(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                <strong>Mark all imported salaries as paid</strong> (for a month that has already been paid).
+                Leave unticked to keep the status from the file (a cheque number means paid).
               </span>
             </label>
           )}

@@ -889,3 +889,59 @@ class MonthlySalaryWorkbookTests(PortalTestCase):
             'employee_name': 'X', 'designation': 'Y', 'department': 'Z', 'gross_salary': '0',
             'pay_period': 'Jan'})
         self.assertEqual(res.status_code, 400)
+
+
+class MonthlyPayrollWorkflowTests(PortalTestCase):
+    def make(self, period, **extra):
+        return self.as_role('manager').post('/api/payroll/', {
+            'employee_name': extra.pop('name', 'A'), 'designation': 'D', 'department': 'X',
+            'gross_salary': '1000', 'pay_period': period, **extra}, format='json')
+
+    def test_month_is_normalised_so_every_month_groups_together(self):
+        for typed in ('2026-09', 'sep 2026', 'September 2026', 'Sept, 2026'):
+            self.assertEqual(self.make(typed).data['pay_period'], 'September 2026', typed)
+        self.assertEqual(self.make('2026-12').data['pay_period'], 'December 2026')
+
+    def test_any_month_can_be_added_manually(self):
+        for period in ('2026-08', '2026-09', '2026-10', '2026-11'):
+            self.assertEqual(self.make(period).status_code, 201)
+        self.assertEqual(PayrollEntry.objects.values('pay_period').distinct().count(), 4)
+
+    def test_mark_month_paid_only_for_cfo_or_admin(self):
+        self.make('2026-09', name='A')
+        self.make('2026-09', name='B')
+        self.make('2026-10', name='C')
+        self.assertEqual(self.as_role('manager').post('/api/payroll/mark_paid/', {'pay_period': 'September 2026'},
+                                                      format='json').status_code, 403)
+        res = self.as_role('cfo').post('/api/payroll/mark_paid/', {'pay_period': 'September 2026'}, format='json')
+        self.assertEqual((res.status_code, res.data['updated']), (200, 2))
+        paid = PayrollEntry.objects.filter(payment_status='Paid')
+        self.assertEqual(set(paid.values_list('pay_period', flat=True)), {'September 2026'})
+        self.assertTrue(all(e.payment_date for e in paid))
+        self.assertEqual(PayrollEntry.objects.get(employee_name='C').payment_status, 'Unpaid')   # other month untouched
+        # idempotent
+        self.assertEqual(self.as_role('cfo').post('/api/payroll/mark_paid/', {'pay_period': 'September 2026'},
+                                                  format='json').data['updated'], 0)
+
+    def test_mark_selected_entries_paid_and_validation(self):
+        first = self.make('2026-09', name='A').data['id']
+        self.make('2026-09', name='B')
+        res = self.as_role('admin').post('/api/payroll/mark_paid/', {'ids': [first]}, format='json')
+        self.assertEqual(res.data['updated'], 1)
+        self.assertEqual(self.as_role('admin').post('/api/payroll/mark_paid/', {}, format='json').status_code, 400)
+        self.assertEqual(self.as_role('admin').post('/api/payroll/mark_paid/', {'ids': ['x']}, format='json').status_code, 400)
+
+    def test_import_can_mark_the_whole_sheet_paid(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        csv_text = 'employee_name,designation,department,gross_salary,pay_period\nAli,Dev,Eng,50000,2026-09\n'
+
+        def up(role, **fields):
+            PayrollEntry.objects.all().delete()
+            f = SimpleUploadedFile('s.csv', csv_text.encode())
+            return self.as_role(role).post('/api/import/payroll/', {'file': f, **fields}, format='multipart')
+
+        self.assertEqual(up('manager', mark_paid='true').status_code, 201)
+        self.assertEqual(PayrollEntry.objects.get().payment_status, 'Unpaid')        # managers cannot pre-pay
+        self.assertEqual(up('cfo', mark_paid='true').status_code, 201)
+        entry = PayrollEntry.objects.get()
+        self.assertEqual((entry.payment_status, entry.pay_period), ('Paid', 'September 2026'))

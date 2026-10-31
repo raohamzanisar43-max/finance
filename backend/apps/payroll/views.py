@@ -4,11 +4,12 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.db.models import Sum, Count
+import datetime
 
 from .models import PayrollEntry
 from .serializers import PayrollSerializer, PayrollCreateSerializer
 from apps.audit.helpers import log_action
-from apps.users.permissions import IsManagerOrAbove, WriteRoles
+from apps.users.permissions import IsCFO, IsManagerOrAbove, WriteRoles
 
 
 class PayrollListCreateView(generics.ListCreateAPIView):
@@ -73,3 +74,33 @@ class PayrollSummaryView(APIView):
             'total_tax_deducted':  float(totals['tax'] or 0),
             'employee_count':      totals['count'],
         })
+
+
+class PayrollMarkPaidView(APIView):
+    """
+    POST /api/payroll/mark_paid/  {"pay_period": "September 2026"}  or  {"ids": [1, 2]}
+    Marks the matching unpaid salary entries as Paid (CFO/Admin). Entries without a payment
+    date get today's date.
+    """
+    permission_classes = [IsCFO]
+
+    def post(self, request):
+        period = str(request.data.get('pay_period') or '').strip()
+        ids = request.data.get('ids') or []
+        if not period and not ids:
+            return Response({'detail': 'Provide a pay_period or a list of ids.'}, status=status.HTTP_400_BAD_REQUEST)
+        if ids and not (isinstance(ids, list) and all(isinstance(i, int) for i in ids)):
+            return Response({'detail': 'ids must be a list of integers.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        qs = PayrollEntry.objects.exclude(payment_status='Paid')
+        qs = qs.filter(id__in=ids) if ids else qs.filter(pay_period__iexact=period)
+        today = datetime.date.today()
+        updated = 0
+        for entry in qs:
+            entry.payment_status = 'Paid'
+            entry.payment_date = entry.payment_date or today
+            entry.save()
+            updated += 1
+        label = period or f'{len(ids)} selected entries'
+        log_action(request, 'Marked Salary Paid', f'Marked {updated} salary entries as Paid ({label})')
+        return Response({'updated': updated, 'detail': f'{updated} salary entries marked as paid.'})

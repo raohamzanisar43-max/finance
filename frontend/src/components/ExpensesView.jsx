@@ -53,6 +53,7 @@ export const ExpensesView = () => {
   const [filterCategory, setFilterCategory] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
   const [filterDepartment, setFilterDepartment] = useState('All');
+  const [filterMonth, setFilterMonth] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -124,14 +125,18 @@ export const ExpensesView = () => {
   const sumBy = (rows, predicate = () => true) =>
     rows.filter(predicate).reduce((acc, e) => acc + Number(e.amount || 0), 0);
 
+  const monthLabel = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  const expenseMonths = [...new Set(expenses.map(e => (e.expenseDate || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+
   const filteredExpenses = expenses.filter(exp => {
+    const matchesMonth = filterMonth === 'All' || (exp.expenseDate || '').startsWith(filterMonth);
     const matchesCategory = filterCategory === 'All' || exp.category === filterCategory;
     const matchesStatus = filterStatus === 'All' || exp.status === filterStatus;
     const matchesDepartment = filterDepartment === 'All' || exp.department === filterDepartment;
     const matchesSearch = exp.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           exp.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           exp.category.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesStatus && matchesDepartment && matchesSearch;
+    return matchesMonth && matchesCategory && matchesStatus && matchesDepartment && matchesSearch;
   });
 
   return (
@@ -152,7 +157,7 @@ export const ExpensesView = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <ImportButton dataset="expenses" label="Expenses" />
-        <ExportButton dataset="expenses" />
+        <ExportButton dataset="expenses" period={filterMonth === 'All' ? '' : filterMonth} />
           <Button
           onClick={() => setIsModalOpen(true)}
           variant="primary"
@@ -196,6 +201,17 @@ export const ExpensesView = () => {
             >
               <option value="All">All Categories</option>
               {categories.map(c => <option key={c} value={c}>{c}</option>)}
+            </Select>
+          </div>
+
+          <div className="w-full sm:w-auto">
+            <Select
+              value={filterMonth}
+              onChange={(e) => setFilterMonth(e.target.value)}
+              aria-label="Filter by month"
+            >
+              <option value="All">All Months</option>
+              {expenseMonths.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
             </Select>
           </div>
 
@@ -246,6 +262,7 @@ export const ExpensesView = () => {
                           setFilterStatus('All');
                           setFilterCategory('All');
                           setFilterDepartment('All');
+                          setFilterMonth('All');
                         }}
                       >
                         Reset Filters

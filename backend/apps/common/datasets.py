@@ -196,6 +196,14 @@ def _payroll_context(banner_cells):
     return {}
 
 
+def _payroll_extra(user, role, options):
+    extra = {'created_by': user.email}
+    # CFO/Admin can load a salary sheet that has already been paid in one step.
+    if options.get('mark_paid') and role in ('cfo', 'admin'):
+        extra.update(payment_status='Paid')
+    return extra
+
+
 def _payroll_defaults(user):
     return {
         'department': _department(user),
@@ -252,7 +260,8 @@ DATASETS = {
         'subtitle': 'Month of September 2026',
         'serializer': PayrollCreateSerializer,
         'roles': ('manager', 'cfo', 'admin'),
-        'extra': _by,
+        'extra': _payroll_extra,
+        'options': ['mark_paid'],
         'headers': PAYROLL_HEADERS,
         'columns': PAYROLL_COLUMNS,
         'examples': PAYROLL_EXAMPLES,
