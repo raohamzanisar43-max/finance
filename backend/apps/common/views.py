@@ -13,7 +13,9 @@ from apps.audit.helpers import log_action
 
 from .datasets import DATASETS
 from .helpers import get_role
+from .exports import EXPORTERS
 from .importer import ImportFileError, ImportValidationError, run_import
+from .xlsx import build_workbook
 
 
 class HealthCheckView(APIView):
@@ -51,48 +53,13 @@ class _ImportBase(APIView):
 
 
 def _build_xlsx(dataset):
-    """An Excel template laid out like the real registers (banner, name/month line, styled header)."""
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-    from openpyxl.utils import get_column_letter
-
-    headers, examples = dataset['headers'], dataset['examples']
-    title = dataset.get('title')
-    wb = Workbook()
-    ws = wb.active
-    ws.title = 'Template'
-    blue = PatternFill('solid', fgColor='1F4E78')
-    mid = PatternFill('solid', fgColor='4472C4')
-    thin = Side(style='thin', color='999999')
-    border = Border(left=thin, right=thin, top=thin, bottom=thin)
-    width = len(headers)
-
-    row = 1
-    if title:
-        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=width)
-        cell = ws.cell(row=1, column=1, value=title)
-        cell.font, cell.fill = Font(bold=True, size=14, color='FFFFFF'), blue
-        cell.alignment = Alignment(horizontal='center', vertical='center')
-        ws.row_dimensions[1].height = 24
-        ws.cell(row=2, column=1, value='Name:').font = Font(italic=True, size=12)
-        ws.cell(row=2, column=max(3, width // 2), value='Month:').font = Font(italic=True, size=12)
-        row = 3
-
-    for col, header in enumerate(headers, start=1):
-        cell = ws.cell(row=row, column=col, value=header)
-        cell.font, cell.fill, cell.border = Font(bold=True, color='FFFFFF'), mid, border
-        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
-        ws.column_dimensions[get_column_letter(col)].width = max(12, min(34, len(str(header)) + 4))
-    ws.row_dimensions[row].height = 34
-    for example in examples:
-        row += 1
-        for col, value in enumerate(example, start=1):
-            cell = ws.cell(row=row, column=col, value=value if value != '' else None)
-            cell.border = border
-    ws.freeze_panes = ws.cell(row=(4 if title else 2), column=1)
-    buffer = io.BytesIO()
-    wb.save(buffer)
-    return buffer.getvalue()
+    """An Excel template laid out like the real registers (banner, styled header, Grand Total)."""
+    return build_workbook(
+        dataset['headers'], dataset['examples'],
+        title=dataset.get('title'), subtitle=dataset.get('subtitle'),
+        sum_columns=dataset.get('sum_columns', ()), label_column=dataset.get('label_column', 1),
+        info_line=dataset.get('info_line', False), sheet_name='Template',
+    )
 
 
 class ImportTemplateView(_ImportBase):
@@ -152,3 +119,25 @@ class ImportView(_ImportBase):
             'imported': count,
             'ignored_columns': ignored,
         }, status=status.HTTP_201_CREATED)
+
+
+class ExportView(APIView):
+    """GET /api/export/<dataset>/?period=... — the data as an Excel sheet in the team's own layout."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, dataset_key):
+        entry = EXPORTERS.get(dataset_key)
+        if entry is None:
+            return Response({'detail': 'Unknown dataset.'}, status=status.HTTP_404_NOT_FOUND)
+        exporter, roles = entry
+        if roles and get_role(request) not in roles:
+            return Response({'detail': 'Your role cannot export this data.'}, status=status.HTTP_403_FORBIDDEN)
+        period = (request.query_params.get('period') or '').strip() or None
+        headers, rows, options = exporter(period)
+        response = HttpResponse(
+            build_workbook(headers, rows, **options),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        suffix = (period or 'all').replace(' ', '-')
+        response['Content-Disposition'] = f'attachment; filename="{dataset_key}-{suffix}.xlsx"'
+        log_action(request, 'Exported Data', f'Exported {len(rows)} {dataset_key} rows to Excel ({period or "all periods"})')
+        return response

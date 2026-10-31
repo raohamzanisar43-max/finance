@@ -116,6 +116,11 @@ const normalizePayroll = (p) => {
     designation:    p.designation || '',
     paymentMode:    p.payment_mode || '',
     paymentStatus:  p.payment_status || 'Unpaid',
+    payeeType:      p.payee_type || 'Employee',
+    paymentDate:    p.payment_date || '',
+    chequeNumber:   p.cheque_number || '',
+    chequeDate:     p.cheque_date || '',
+    extraExpenses:  Number(p.extra_expenses || 0),
     notes:          p.notes || '',
     _pk:            p.id,
   };
@@ -393,6 +398,11 @@ export const FinanceProvider = ({ children }) => {
       designation:   data.designation || '',
       payment_mode:  data.paymentMode || '',
       payment_status: data.paymentStatus || 'Unpaid',
+      payee_type:    data.payeeType || 'Employee',
+      extra_expenses: Number(data.extraExpenses) || 0,
+      ...(data.paymentDate ? { payment_date: data.paymentDate } : {}),
+      ...(data.chequeNumber ? { cheque_number: data.chequeNumber } : {}),
+      ...(data.chequeDate ? { cheque_date: data.chequeDate } : {}),
       notes:         data.notes || '',
     });
     setPayroll(prev => [normalizePayroll(result), ...prev]);

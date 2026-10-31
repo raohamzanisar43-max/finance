@@ -14,7 +14,8 @@ class PayrollCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model  = PayrollEntry
         fields = ['employee_name', 'designation', 'department', 'location', 'gross_salary', 'allowances',
-                  'tax_deducted', 'other_deductions', 'pay_period', 'payment_mode', 'payment_status', 'notes']
+                  'extra_expenses', 'tax_deducted', 'other_deductions', 'pay_period', 'payee_type',
+                  'payment_date', 'cheque_number', 'cheque_date', 'payment_mode', 'payment_status', 'notes']
 
     def validate_gross_salary(self, value):
         if value <= 0:
@@ -31,6 +32,9 @@ class PayrollCreateSerializer(serializers.ModelSerializer):
 
     def validate_tax_deducted(self, value):
         return self._non_negative(value, 'Tax')
+
+    def validate_extra_expenses(self, value):
+        return self._non_negative(value, 'Extra expenses')
 
     def validate_other_deductions(self, value):
         return self._non_negative(value, 'Deductions')

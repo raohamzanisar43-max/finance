@@ -1,0 +1,84 @@
+"""
+Finance Portal — Excel exports laid out like the team's registers.
+
+Each exporter returns (headers, rows, options) for `xlsx.build_workbook`.
+"""
+import datetime
+
+from apps.expenses.models import Expense
+from apps.payroll.models import PayrollEntry
+
+from .datasets import EXPENSE_HEADERS, PAYROLL_HEADERS
+
+EMPLOYEE_ACK = 'Employee Salary Cheque Acknowledgement'
+STIPEND_ACK = 'Stipend Cheque Acknowledgement'
+
+
+def _num(value):
+    """Blank instead of 0 for optional money columns, as on the paper sheet."""
+    return float(value) if value else None
+
+
+def _num_always(value):
+    return float(value or 0)
+
+
+def payroll_export(period=None):
+    qs = PayrollEntry.objects.all().order_by('payment_date', 'employee_name', 'id')
+    if period:
+        qs = qs.filter(pay_period__iexact=period)
+    rows = []
+    for e in qs:
+        basic, conveyance = float(e.gross_salary), float(e.allowances or 0)
+        rows.append([
+            e.payment_date, e.employee_name, e.cheque_number, e.cheque_date,
+            EMPLOYEE_ACK if e.payee_type == 'Employee' else '',
+            STIPEND_ACK if e.payee_type == 'Stipend' else '',
+            basic, _num(conveyance), _num(e.extra_expenses), basic + conveyance,
+            _num(e.tax_deducted), _num_always(e.net_salary),
+            e.designation, e.department, e.location, e.payment_mode, e.payment_status, e.notes,
+        ])
+    options = {
+        'title': 'ACKNOWLEDGEMENT SALARY SHEET',
+        'subtitle': f'Month of {period}' if period else 'All Periods',
+        'sum_columns': (6, 7, 8, 9, 10, 11),
+        'label_column': 1,
+        'sheet_name': 'Salary Sheet',
+    }
+    return PAYROLL_HEADERS, rows, options
+
+
+def expense_export(period=None):
+    """period: 'YYYY-MM' to export a single month."""
+    qs = Expense.objects.all().order_by('expense_date', 'id')
+    label = 'All Months'
+    if period:
+        try:
+            year, month = (int(part) for part in period.split('-'))
+            qs = qs.filter(expense_date__year=year, expense_date__month=month)
+            label = datetime.date(year, month, 1).strftime('%B %Y')
+        except ValueError:
+            pass
+    rows = []
+    for number, e in enumerate(qs, start=1):
+        rows.append([
+            number, e.expense_date, e.category, e.description,
+            float(e.quantity) if e.quantity is not None else None, e.unit,
+            float(e.unit_price) if e.unit_price is not None else None, float(e.amount),
+            e.paid_by, e.requested_by, e.approved_by, e.payment_mode, e.non_payment_mode, e.notes,
+            e.department, e.project,
+        ])
+    options = {
+        'title': 'STATIONERY ITEMS & EXTRA EXPENSES REGISTER',
+        'subtitle': f'Month: {label}',
+        'sum_columns': (7,),
+        'label_column': 3,
+        'sheet_name': 'Expenses',
+    }
+    return EXPENSE_HEADERS, rows, options
+
+
+EXPORTERS = {
+    'payroll': (payroll_export, ('manager', 'cfo', 'admin')),
+    'expenses': (expense_export, None),
+}

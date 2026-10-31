@@ -175,7 +175,8 @@ def run_import(dataset, upload, request_user, request_role, options=None):
 
     probe = serializer_class()
     writable = {name: f for name, f in probe.fields.items() if not f.read_only}
-    known = set(writable)
+    carry = set(dataset.get('carry', ()))
+    known = set(writable) | carry
 
     numbered = read_raw_rows(upload)
     header_index, header = find_header(numbered, known, aliases)
@@ -184,8 +185,15 @@ def run_import(dataset, upload, request_user, request_role, options=None):
         raise ImportFileError('The file has a header row but no data rows.')
 
     defaults = defaults_fn(request_user) if defaults_fn else {}
+    # Values found in the banner above the header (e.g. "Month of September 2026").
+    context_fn = dataset.get('context')
+    if context_fn:
+        banner = [cell for _, row in numbered[:header_index] for cell in row if cell]
+        for key, value in (context_fn(banner) or {}).items():
+            defaults[key] = value   # the sheet's own banner beats the built-in default
+    fallbacks = dataset.get('fallback_for', {})
     required = [n for n, f in writable.items() if f.required and n not in defaults]
-    missing = [c for c in required if c not in header]
+    missing = [c for c in required if c not in header and fallbacks.get(c) not in header]
     if missing:
         raise ImportFileError('Missing required column(s): ' + ', '.join(missing) +
                               '. Download the template to see the expected columns.')
@@ -200,6 +208,8 @@ def run_import(dataset, upload, request_user, request_role, options=None):
                 # An empty optional cell means "not provided" so defaults apply.
                 if cleaned != '' or writable[key].required:
                     payload[key] = cleaned
+            elif key in carry and value != '':
+                payload[key] = value   # helper column consumed by the dataset's prepare()
         if _is_summary_row(cells, payload, key_field):
             continue
         for key, value in defaults.items():

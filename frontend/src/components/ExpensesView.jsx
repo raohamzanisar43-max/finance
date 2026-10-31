@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
+import { ExportButton } from './ExportButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
@@ -147,6 +148,7 @@ export const ExpensesView = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <ImportButton dataset="expenses" label="Expenses" />
+        <ExportButton dataset="expenses" />
           <Button
           onClick={() => setIsModalOpen(true)}
           variant="primary"

@@ -239,6 +239,12 @@ export const importAPI = {
   template: (dataset) => apiFetch(`import/${dataset}/template/`, { blob: true }),
 };
 
+// ─── Excel export ──────────────────────────────────────────────────────────
+export const exportAPI = {
+  download: (dataset, period = '') =>
+    apiFetch(`export/${dataset}/${period ? `?period=${encodeURIComponent(period)}` : ''}`, { blob: true }),
+};
+
 // ─── Assistant API ─────────────────────────────────────────────────────────
 export const assistantAPI = {
   chat:    (message) => apiFetch('assistant/chat/', { method: 'POST', body: JSON.stringify({ message }) }),

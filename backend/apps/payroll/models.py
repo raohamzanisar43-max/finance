@@ -5,6 +5,7 @@ from django.db import models
 
 from apps.common.helpers import next_ref_id
 
+
 class PayrollEntry(models.Model):
     ref_id        = models.CharField(max_length=20, unique=True, editable=False)
     employee_name = models.CharField(max_length=200)
@@ -12,12 +13,19 @@ class PayrollEntry(models.Model):
     department    = models.CharField(max_length=100)
     location      = models.CharField(max_length=150, blank=True)
     gross_salary  = models.DecimalField(max_digits=12, decimal_places=2, help_text='Basic salary')
-    allowances    = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    allowances    = models.DecimalField(max_digits=12, decimal_places=2, default=0, help_text='Conveyance allowance')
+    extra_expenses = models.DecimalField(max_digits=12, decimal_places=2, default=0,
+                                         help_text='Expenses claimed by the employee; listed on the sheet, not part of net pay')
     pay_period    = models.CharField(max_length=50)
     net_salary    = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     tax_deducted  = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     other_deductions = models.DecimalField(max_digits=12, decimal_places=2, default=0, help_text='Advances, loans, absences')
     payment_mode  = models.CharField(max_length=50, blank=True)
+    payee_type    = models.CharField(max_length=20, default='Employee',
+                                     choices=[('Employee', 'Employee'), ('Stipend', 'Stipend')])
+    payment_date  = models.DateField(null=True, blank=True)
+    cheque_number = models.CharField(max_length=40, blank=True)
+    cheque_date   = models.DateField(null=True, blank=True)
     payment_status = models.CharField(max_length=20, default='Unpaid', choices=[('Unpaid', 'Unpaid'), ('Paid', 'Paid')])
     notes         = models.TextField(blank=True)
     created_by    = models.CharField(max_length=200, default='Finance Staff')

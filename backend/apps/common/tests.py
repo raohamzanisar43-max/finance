@@ -660,3 +660,99 @@ class RegisterLayoutImportTests(PortalTestCase):
     def test_file_without_recognisable_headings_rejected(self):
         res = self.upload('staff', b'not,an,expense\n1,2,3\n')
         self.assertEqual(res.status_code, 400)
+
+
+class AcknowledgementSalarySheetTests(PortalTestCase):
+    """The real 'ACKNOWLEDGEMENT SALARY SHEET - Month of September 2026' layout."""
+    EMP = 'Employee Salary Cheque Acknowledgement'
+    STI = 'Stipend Cheque Acknowledgement'
+
+    def build_sheet(self):
+        import io
+        from openpyxl import Workbook
+        d = datetime.date
+        wb = Workbook()
+        ws = wb.active
+        ws.merge_cells('A1:L1')
+        ws['A1'] = 'ACKNOWLEDGEMENT SALARY SHEET'
+        ws['A2'] = 'Month of September 2026'
+        ws.append(['Date', 'Employee Name', 'Cheque Number', 'Cheque Date', self.EMP, self.STI, 'Basic Salary',
+                   'Conveyance Allowance', 'Extra Expenses', 'Gross Salary', 'Income tax', 'Net Salary'])
+        ws.append([d(2026, 10, 1), 'Rubakh Hassan', 70378146, d(2026, 10, 1), self.EMP, None, 25000, None, None, 25000, None, 25000])
+        ws.append([d(2026, 10, 1), 'Sundas Qayyum', 70378403, d(2026, 10, 1), self.EMP, None, 70000, 10000, None, 70000, 200, 79800])
+        ws.append([d(2026, 10, 2), 'Faisal Atta', 70378402, d(2026, 10, 2), self.EMP, None, 216250, None, 4500, 216250, 16250, 200000])
+        ws.append([d(2026, 10, 1), 'Maheen Javed', 70378407, d(2026, 10, 1), None, self.STI, 20000, 10000, None, 20000, None, 30000])
+        ws.append(['16/10/2026', 'Hamza Nisar', None, None, self.EMP, None, 105000, None, None, 105000, None, 105000])
+        ws.append([None, 'Grand Total', None, None, None, None, 436250, 20000, 4500, 436250, 16450, 439800])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    def upload(self, role='manager', data=None):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.as_role(role).post(
+            '/api/import/payroll/', {'file': SimpleUploadedFile('salary.xlsx', data or self.build_sheet())},
+            format='multipart')
+
+    def test_sheet_imports_with_month_from_banner_and_computed_net(self):
+        res = self.upload()
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['imported'], 5)                      # Grand Total row skipped
+        self.assertEqual(set(PayrollEntry.objects.values_list('pay_period', flat=True)), {'September 2026'})
+        sundas = PayrollEntry.objects.get(employee_name='Sundas Qayyum')
+        # The sheet's "Gross Salary" column must not overwrite Basic Salary.
+        self.assertEqual((sundas.gross_salary, sundas.allowances, sundas.tax_deducted, sundas.net_salary),
+                         (Decimal('70000'), Decimal('10000'), Decimal('200'), Decimal('79800')))
+        self.assertEqual((sundas.cheque_number, sundas.cheque_date, sundas.payment_date),
+                         ('70378403', datetime.date(2026, 10, 1), datetime.date(2026, 10, 1)))
+        self.assertEqual((sundas.payment_mode, sundas.payment_status, sundas.payee_type), ('Cheque', 'Paid', 'Employee'))
+        faisal = PayrollEntry.objects.get(employee_name='Faisal Atta')
+        self.assertEqual((faisal.extra_expenses, faisal.net_salary), (Decimal('4500'), Decimal('200000')))
+
+    def test_stipend_and_no_cheque_rows(self):
+        self.upload()
+        maheen = PayrollEntry.objects.get(employee_name='Maheen Javed')
+        self.assertEqual((maheen.payee_type, maheen.designation, maheen.net_salary), ('Stipend', 'Stipend', Decimal('30000')))
+        hamza = PayrollEntry.objects.get(employee_name='Hamza Nisar')
+        self.assertEqual((hamza.cheque_number, hamza.payment_status, hamza.payment_date),
+                         ('', 'Unpaid', datetime.date(2026, 10, 16)))
+
+    def test_staff_cannot_import_or_export_payroll(self):
+        self.assertEqual(self.upload(role='staff').status_code, 403)
+        self.assertEqual(self.as_role('staff').get('/api/export/payroll/').status_code, 403)
+
+    def test_export_round_trips_in_the_same_layout(self):
+        import io
+        from openpyxl import load_workbook
+        self.upload()
+        res = self.as_role('cfo').get('/api/export/payroll/?period=September 2026')
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('spreadsheetml', res['Content-Type'])
+        ws = load_workbook(io.BytesIO(res.content)).active
+        self.assertEqual(ws['A1'].value, 'ACKNOWLEDGEMENT SALARY SHEET')
+        self.assertEqual(ws['A2'].value, 'Month of September 2026')
+        self.assertEqual([c.value for c in ws[3]][:3], ['Date', 'Employee Name', 'Cheque Number'])
+        last = ws.max_row
+        self.assertEqual(ws.cell(row=last, column=2).value, 'Grand Total')
+        self.assertTrue(str(ws.cell(row=last, column=12).value).startswith('=SUM('))
+        # Re-importing an exported sheet reproduces the same records.
+        PayrollEntry.objects.all().delete()
+        again = self.upload(role='cfo', data=res.content)
+        self.assertEqual(again.status_code, 201, again.data)
+        self.assertEqual(PayrollEntry.objects.count(), 5)
+        self.assertEqual(PayrollEntry.objects.get(employee_name='Sundas Qayyum').net_salary, Decimal('79800'))
+
+    def test_expense_export_for_a_month(self):
+        Expense.objects.create(category='Stationery', description='Pens', amount=Decimal('400'), department='Finance',
+                               expense_date=datetime.date(2026, 10, 18))
+        Expense.objects.create(category='Stationery', description='Old', amount=Decimal('50'), department='Finance',
+                               expense_date=datetime.date(2026, 9, 1))
+        res = self.as_role('staff').get('/api/export/expenses/?period=2026-10')
+        self.assertEqual(res.status_code, 200)
+        import io
+        from openpyxl import load_workbook
+        ws = load_workbook(io.BytesIO(res.content)).active
+        descriptions = [ws.cell(row=r, column=4).value for r in range(1, ws.max_row + 1)]
+        self.assertIn('Pens', descriptions)
+        self.assertNotIn('Old', descriptions)
+        self.assertEqual(self.as_role('staff').get('/api/export/nope/').status_code, 404)

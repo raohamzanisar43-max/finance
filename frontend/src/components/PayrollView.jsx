@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
+import { ExportButton } from './ExportButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
@@ -36,8 +37,13 @@ export const PayrollView = () => {
     allowances: '',
     taxDeducted: '',
     otherDeductions: '',
-    paymentMode: 'Bank Transfer',
+    paymentMode: 'Cheque',
     paymentStatus: 'Unpaid',
+    payeeType: 'Employee',
+    paymentDate: '',
+    chequeNumber: '',
+    chequeDate: '',
+    extraExpenses: '',
     notes: '',
   });
   const [formData, setFormData] = useState(emptyForm);
@@ -84,6 +90,7 @@ export const PayrollView = () => {
           {['manager', 'cfo', 'admin'].includes(userRole) && (
             <div className="flex flex-wrap items-center gap-2">
               <ImportButton dataset="payroll" label="Payroll Entries" />
+                  <ExportButton dataset="payroll" />
               <button
               onClick={() => setIsModalOpen(true)}
               className="btn btn-primary text-xs shadow-sm"
@@ -104,7 +111,8 @@ export const PayrollView = () => {
               <tr>
                 <th>Payroll Ref</th>
                 <th>Employee Name & Role</th>
-                <th>Earnings (Basic + Allow.)</th>
+                <th>Cheque</th>
+                <th>Earnings (Basic + Conveyance)</th>
                 <th>Deductions</th>
                 <th>Net Salary</th>
                 <th>Department</th>
@@ -123,8 +131,20 @@ export const PayrollView = () => {
                       <p className="text-xs text-slate-500 font-medium">{pay.designation || 'Salaried Employee'}</p>
                     </div>
                   </td>
+                  <td className="text-xs">
+                    <p className="font-mono font-bold text-slate-800">{pay.chequeNumber || '—'}</p>
+                    <p className="text-[10px] text-slate-500">{pay.chequeDate}</p>
+                    <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                      pay.payeeType === 'Stipend'
+                        ? 'bg-violet-50 text-violet-700 border-violet-200'
+                        : 'bg-sky-50 text-sky-700 border-sky-200'
+                    }`}>{pay.payeeType}</span>
+                  </td>
                   <td className="amount-mono text-emerald-700 font-extrabold text-base">
                     {formatPKR(pay.grossSalary)}
+                    {pay.extraExpenses > 0 && (
+                      <span className="block text-[10px] text-slate-500 font-medium">+ extra exp. {formatPKR(pay.extraExpenses)}</span>
+                    )}
                   </td>
                   <td className="amount-mono text-rose-700 font-bold text-sm">
                     {formatPKR(pay.taxDeducted + pay.otherDeductions)}
@@ -253,7 +273,7 @@ export const PayrollView = () => {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Allowances (PKR)</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Conveyance Allowance (PKR)</label>
                   <input
                     type="number"
                     min="0" step="any"
@@ -265,7 +285,7 @@ export const PayrollView = () => {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Tax Deducted (PKR)</label>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Income Tax (PKR)</label>
                   <input
                     type="number"
                     min="0" step="any"
@@ -290,6 +310,32 @@ export const PayrollView = () => {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Payee Type<span className="text-rose-500"> *</span></label>
+                  <select required value={formData.payeeType} onChange={(e) => setFormData({ ...formData, payeeType: e.target.value })} className="input-field mt-1">
+                    <option value="Employee">Employee Salary</option>
+                    <option value="Stipend">Stipend</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Cheque Number</label>
+                  <input type="text" value={formData.chequeNumber} onChange={(e) => setFormData({ ...formData, chequeNumber: e.target.value })} className="input-field mt-1 font-mono" placeholder="e.g. 70378146" />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Cheque Date</label>
+                  <input type="date" value={formData.chequeDate} onChange={(e) => setFormData({ ...formData, chequeDate: e.target.value })} className="input-field mt-1 font-mono" />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Date</label>
+                  <input type="date" value={formData.paymentDate} onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })} className="input-field mt-1 font-mono" />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Extra Expenses (PKR)</label>
+                  <input type="number" min="0" step="any" value={formData.extraExpenses} onChange={(e) => setFormData({ ...formData, extraExpenses: e.target.value })} className="input-field mt-1 amount-mono" placeholder="Listed on sheet, not in net" />
+                </div>
+              </div>
+
               <div className="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm">
                 <span className="font-bold text-emerald-900">Net Salary (auto-calculated)</span>
                 <span className="amount-mono font-extrabold text-emerald-700 text-lg">{formatPKR(previewNet)}</span>
@@ -299,7 +345,7 @@ export const PayrollView = () => {
                 <div>
                   <label className="text-xs font-bold text-slate-700 uppercase">Payment Mode<span className="text-rose-500"> *</span></label>
                   <select required value={formData.paymentMode} onChange={(e) => setFormData({ ...formData, paymentMode: e.target.value })} className="input-field mt-1">
-                    {['Bank Transfer', 'Cash', 'Cheque', 'Online'].map(m => <option key={m} value={m}>{m}</option>)}
+                    {['Cheque', 'Bank Transfer', 'Cash', 'Online'].map(m => <option key={m} value={m}>{m}</option>)}
                   </select>
                 </div>
                 <div>

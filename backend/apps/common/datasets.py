@@ -14,6 +14,7 @@ For each dataset:
   prepare   per-row clean-up before validation.
 """
 import datetime
+import re
 from decimal import Decimal, InvalidOperation
 
 from apps.budgeting.serializers import BudgetSerializer
@@ -87,21 +88,62 @@ def _expense_extra(user, role, options):
     return extra
 
 
-# ─── Payroll / salary sheet ─────────────────────────────────────────────────
+# ─── Payroll / "Acknowledgement Salary Sheet" ───────────────────────────────
 PAYROLL_HEADERS = [
-    'S. No.', 'Employee Name', 'Designation', 'Department', 'Location', 'Month', 'Basic Salary (PKR)',
-    'Allowances (PKR)', 'Tax Deducted (PKR)', 'Other Deductions (PKR)', 'Net Salary (PKR)',
-    'Payment Mode', 'Payment Status', 'Remarks',
+    'Date', 'Employee Name', 'Cheque Number', 'Cheque Date', 'Employee Salary Cheque Acknowledgement',
+    'Stipend Cheque Acknowledgement', 'Basic Salary', 'Conveyance Allowance', 'Extra Expenses', 'Gross Salary',
+    'Income Tax', 'Net Salary', 'Designation', 'Department', 'Location', 'Payment Mode', 'Payment Status', 'Remarks',
 ]
+# '_...' columns are helper columns read by _prepare_payroll(); None = shown but ignored (computed server-side).
 PAYROLL_COLUMNS = [
-    None, 'employee_name', 'designation', 'department', 'location', 'pay_period', 'gross_salary',
-    'allowances', 'tax_deducted', 'other_deductions', None,
-    'payment_mode', 'payment_status', 'notes',
+    'payment_date', 'employee_name', 'cheque_number', 'cheque_date', '_employee_ack',
+    '_stipend_ack', 'gross_salary', 'allowances', 'extra_expenses', '_gross_salary',
+    'tax_deducted', None, 'designation', 'department', 'location', 'payment_mode', 'payment_status', 'notes',
 ]
 PAYROLL_EXAMPLES = [
-    [1, 'Sara Ahmed', 'Product Designer', 'Product', 'Islamabad', 'October 2026', 150000, 20000, 8000, 2000, 160000, 'Bank Transfer', 'Paid', ''],
-    [2, 'Ali Raza', 'Accountant', 'Finance', 'Lahore', 'October 2026', 90000, 10000, 2500, 0, 97500, 'Cash', 'Unpaid', ''],
+    ['01-Oct-2026', 'Sundas Qayyum', '70378403', '01-Oct-2026', 'Employee Salary Cheque Acknowledgement', '',
+     70000, 10000, '', 80000, 200, 79800, 'Executive', 'Operations', 'Islamabad', '', '', ''],
+    ['02-Oct-2026', 'Faisal Atta', '70378402', '02-Oct-2026', 'Employee Salary Cheque Acknowledgement', '',
+     216250, '', 4500, 216250, 16250, 200000, 'Manager', 'Finance', 'Islamabad', '', '', ''],
+    ['01-Oct-2026', 'Maheen Javed', '70378407', '01-Oct-2026', '', 'Stipend Cheque Acknowledgement',
+     20000, 10000, '', 30000, '', 30000, 'Intern', 'Marketing', 'Islamabad', '', '', ''],
 ]
+
+
+def _prepare_payroll(payload):
+    """Turn the sheet's helper columns into model fields."""
+    employee_ack = (payload.pop('_employee_ack', '') or '').strip()
+    stipend_ack = (payload.pop('_stipend_ack', '') or '').strip()
+    gross = payload.pop('_gross_salary', None)
+
+    # If the sheet has no Basic Salary column, its Gross Salary is the salary.
+    if not payload.get('gross_salary') and gross:
+        payload['gross_salary'] = CURRENCY_NOISE.sub('', gross)
+
+    if not payload.get('payee_type'):
+        payload['payee_type'] = 'Stipend' if stipend_ack else 'Employee'
+    if payload['payee_type'] == 'Stipend' and payload.get('designation') in (None, '', 'Employee'):
+        payload['designation'] = 'Stipend'
+
+    # A cheque number means a cheque was issued against the acknowledgement sheet.
+    if payload.get('cheque_number'):
+        payload.setdefault('payment_mode', 'Cheque')
+        payload.setdefault('payment_status', 'Paid')
+    return payload
+
+
+_MONTH = re.compile(r'month\s*(?:of)?\s*[:\-]?\s*([A-Za-z]{3,9})\s*,?\s*(\d{4})?', re.I)
+
+
+def _payroll_context(banner_cells):
+    """Read 'Month of September 2026' from the banner above the column headings."""
+    for cell in banner_cells:
+        match = _MONTH.search(cell)
+        if match:
+            month = match.group(1).capitalize()
+            year = match.group(2) or str(datetime.date.today().year)
+            return {'pay_period': f'{month} {year}'}
+    return {}
 
 
 def _payroll_defaults(user):
@@ -150,10 +192,14 @@ DATASETS = {
         'prepare': _prepare_expense,
         'key_field': 'description',
         'options': ['mark_approved'],
+        'info_line': True,
+        'sum_columns': (7,),
+        'label_column': 3,
     },
     'payroll': {
         'label': 'salary sheet entries',
-        'title': 'MONTHLY SALARY SHEET',
+        'title': 'ACKNOWLEDGEMENT SALARY SHEET',
+        'subtitle': 'Month of September 2026',
         'serializer': PayrollCreateSerializer,
         'roles': ('manager', 'cfo', 'admin'),
         'extra': _by,
@@ -162,12 +208,19 @@ DATASETS = {
         'examples': PAYROLL_EXAMPLES,
         'aliases': _aliases(PAYROLL_HEADERS, PAYROLL_COLUMNS, {
             'name': 'employee_name', 'employee': 'employee_name', 'basic': 'gross_salary', 'basic_pay': 'gross_salary',
-            'salary': 'gross_salary', 'gross_salary': 'gross_salary', 'tax': 'tax_deducted',
-            'deductions': 'other_deductions', 'status': 'payment_status', 'pay_period': 'pay_period',
-            'remarks': 'notes', 'month': 'pay_period',
+            'salary': 'gross_salary', 'gross_salary': '_gross_salary', 'tax': 'tax_deducted',
+            'deductions': 'other_deductions', 'status': 'payment_status', 'month': 'pay_period',
+            'remarks': 'notes', 'conveyance': 'allowances', 'allowance': 'allowances', 'date': 'payment_date',
+            'cheque_no': 'cheque_number', 'cheque': 'cheque_number',
         }),
+        'carry': ['_employee_ack', '_stipend_ack', '_gross_salary'],
+        'fallback_for': {'gross_salary': '_gross_salary'},
         'defaults': _payroll_defaults,
+        'context': _payroll_context,
+        'prepare': _prepare_payroll,
         'key_field': 'employee_name',
+        'sum_columns': (6, 7, 8, 9, 10, 11),
+        'label_column': 1,
     },
     'reimbursements': _simple_dataset(
         'reimbursements', 'reimbursements', ReimbursementCreateSerializer, None, _by,
