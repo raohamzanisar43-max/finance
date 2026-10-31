@@ -51,3 +51,23 @@ delete yourself; finalised items (approved/rejected/paid) cannot be decided twic
 
 Every create, approval, rejection, payment, role change and login is written to the audit trail by the
 server using the authenticated user's identity (clients cannot supply or forge it).
+
+## AI Data Assistant
+
+A chat assistant (bottom-right "Ask AI" button) answers questions in **English or Roman Urdu** about the
+portal's own data only: expenses, budgets and what is remaining, running projects, revenue, profit, payroll,
+approvals, vendor invoices, reimbursements and procurement.
+
+- Every number is computed from the live database at question time; nothing is invented.
+- Anything outside the portal's data (general knowledge, other topics) is politely declined.
+- It is available to every signed-in user, requires authentication, and is rate-limited.
+- Each user has their own private conversation history (never visible to others) and can clear it.
+- It never exposes the audit trail or user directory, which stay restricted by role.
+
+Example questions: `Kitna expense hua hai aur kitna baqi hai? Kon se projects chal rahe hain?`,
+`Engineering ka budget kitna baqi hai`, `Is mahine ka kharcha`, `Profit kitna hai`, `Pending approvals`.
+
+## Importing data
+
+Each module page has **Import CSV / Excel**. Imports follow the same role rules as manual entry and are
+recorded in the audit trail. Clearing sample data (admin on the server): `python manage.py clear_data --yes`.

@@ -238,5 +238,12 @@ export const importAPI = {
   template: (dataset) => apiFetch(`import/${dataset}/template/`, { blob: true }),
 };
 
+// ─── Assistant API ─────────────────────────────────────────────────────────
+export const assistantAPI = {
+  chat:    (message) => apiFetch('assistant/chat/', { method: 'POST', body: JSON.stringify({ message }) }),
+  history: ()        => apiFetch('assistant/history/'),
+  clear:   ()        => apiFetch('assistant/history/', { method: 'DELETE' }),
+};
+
 // ─── Export token helpers ──────────────────────────────────────────────────
 export { getAccessToken, getRefreshToken, setTokens, clearTokens };

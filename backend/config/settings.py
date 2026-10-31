@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     'apps.projects',
     'apps.budgeting',
     'apps.audit',
+    'apps.assistant',
 ]
 
 MIDDLEWARE = [
@@ -142,7 +143,10 @@ REST_FRAMEWORK = {
         'rest_framework.renderers.JSONRenderer',
     ],
     'EXCEPTION_HANDLER': 'apps.users.utils.custom_exception_handler',
-    'DEFAULT_THROTTLE_RATES': {'login': os.getenv('LOGIN_THROTTLE_RATE', '20/min')},
+    'DEFAULT_THROTTLE_RATES': {
+        'login': os.getenv('LOGIN_THROTTLE_RATE', '20/min'),
+        'assistant': os.getenv('ASSISTANT_THROTTLE_RATE', '40/min'),
+    },
 }
 
 # ─── JWT Configuration ─────────────────────────────────────────────────────

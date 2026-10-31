@@ -43,6 +43,7 @@ urlpatterns = [
     path('api/projects/', include('apps.projects.urls')),
     path('api/budgeting/', include('apps.budgeting.urls')),
     path('api/audit-logs/', include('apps.audit.urls')),
+    path('api/assistant/', include('apps.assistant.urls')),
 
     # ─── System ────────────────────────────────────────────────────────────
     path('api/health/', HealthCheckView.as_view(), name='health'),

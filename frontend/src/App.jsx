@@ -17,6 +17,7 @@ import { ReportsView } from './components/ReportsView';
 import { AuditTrailView } from './components/AuditTrailView';
 import { AdminView } from './components/AdminView';
 import { ToastHost } from './components/ToastHost';
+import { AssistantWidget } from './components/AssistantWidget';
 
 // ─── Authenticated Main Layout ─────────────────────────────────────────────
 const MainLayout = () => {
@@ -77,6 +78,7 @@ const MainLayout = () => {
       </div>
 
       <ToastHost />
+      <AssistantWidget />
 
       {/* Audit Quick Modal */}
       {isAuditModalOpen && (

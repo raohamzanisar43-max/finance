@@ -466,3 +466,91 @@ class BulkImportTests(PortalTestCase):
             res = self.as_role('admin').get(f'/api/import/{key}/template/')
             res2 = self.upload('admin', key, res.content.decode('utf-8-sig'))
             self.assertEqual(res2.status_code, 201, (key, res2.data))
+
+
+class AssistantTests(PortalTestCase):
+    def setUp(self):
+        from apps.budgeting.models import Budget
+        from apps.projects.models import Project, ClientInvoice
+        Expense.objects.create(category='Other', description='A', amount=Decimal('100000'), department='Engineering',
+                               status='Approved', project='Alpha')
+        Expense.objects.create(category='Other', description='B', amount=Decimal('50000'), department='Engineering',
+                               status='Pending')
+        Budget.objects.create(budget_type='department', name='Engineering', amount=Decimal('400000'))
+        Project.objects.create(name='Alpha', department='Engineering', target_budget=Decimal('300000'),
+                               start_date=datetime.date(2026, 1, 1), status='Ongoing')
+        Project.objects.create(name='Old Beta', department='Finance', target_budget=Decimal('1000'),
+                               start_date=datetime.date(2025, 1, 1), status='Completed')
+        ClientInvoice.objects.create(client_name='C', amount=Decimal('250000'), payment_date=datetime.date(2026, 2, 1),
+                                     linked_project='Alpha')
+
+    def ask(self, text, role='staff'):
+        res = self.as_role(role).post('/api/assistant/chat/', {'message': text}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data['reply']
+
+    def test_roman_urdu_combined_question(self):
+        reply = self.ask('kitna expense hua hai aur kitna bkaiya kon se projects chal rahe hai')
+        self.assertIn('Rs 1,00,000', reply)       # approved expenses, Indian grouping
+        self.assertIn('Rs 50,000', reply)         # pending
+        self.assertIn('baqi', reply)              # remaining budget answered in Roman Urdu
+        self.assertIn('Alpha', reply)             # running project
+        self.assertNotIn('Old Beta', reply)       # completed project is not "running"
+        self.assertLess(reply.index('Expenses'), reply.index('Chal rahe projects'))
+
+    def test_english_and_department_filter(self):
+        reply = self.ask('How much budget is remaining for Engineering?')
+        self.assertIn('Engineering', reply)
+        self.assertIn('Rs 3,00,000', reply)       # 4,00,000 limit - 1,00,000 spent
+
+    def test_profit_and_revenue(self):
+        self.assertIn('Rs 2,50,000', self.ask('what is our revenue'))
+        self.assertIn('Net', self.ask('profit kitna hai'))
+
+    def test_off_topic_is_declined_without_data(self):
+        reply = self.ask('who won the cricket world cup? write me a poem')
+        self.assertIn('only', reply.lower())
+        self.assertNotIn('Rs ', reply)
+
+    def test_empty_database_answers_gracefully(self):
+        Expense.objects.all().delete()
+        self.assertIn('No expenses', self.ask('total expenses'))
+
+    def test_history_is_private_per_user(self):
+        self.ask('total expenses', role='staff')
+        self.ask('projects running', role='manager')
+        staff_hist = self.as_role('staff').get('/api/assistant/history/').data['messages']
+        manager_hist = self.as_role('manager').get('/api/assistant/history/').data['messages']
+        self.assertEqual([m['text'] for m in staff_hist if m['sender'] == 'user'], ['total expenses'])
+        self.assertEqual([m['text'] for m in manager_hist if m['sender'] == 'user'], ['projects running'])
+        self.assertEqual(self.as_role('staff').delete('/api/assistant/history/').status_code, 204)
+        self.assertEqual(self.as_role('staff').get('/api/assistant/history/').data['messages'], [])
+        self.assertEqual(len(self.as_role('manager').get('/api/assistant/history/').data['messages']), 2)
+
+    def test_auth_and_validation(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.post('/api/assistant/chat/', {'message': 'hi'}, format='json').status_code, 401)
+        self.assertEqual(self.as_role('staff').post('/api/assistant/chat/', {'message': ''}, format='json').status_code, 400)
+        self.assertEqual(self.as_role('staff').post('/api/assistant/chat/', {'message': 'x' * 501}, format='json').status_code, 400)
+
+    def test_pkr_grouping(self):
+        from apps.assistant.engine import pkr
+        self.assertEqual(pkr(0), 'Rs 0')
+        self.assertEqual(pkr(999), 'Rs 999')
+        self.assertEqual(pkr(1000), 'Rs 1,000')
+        self.assertEqual(pkr(125000), 'Rs 1,25,000')
+        self.assertEqual(pkr(42000000), 'Rs 4,20,00,000')
+        self.assertEqual(pkr(-5000), '-Rs 5,000')
+
+
+class ClearDataTests(PortalTestCase):
+    def test_requires_confirmation_and_keeps_users(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        Expense.objects.create(category='Other', description='x', amount=Decimal('1'), department='Finance')
+        with self.assertRaises(CommandError):
+            call_command('clear_data', verbosity=0)
+        self.assertEqual(Expense.objects.count(), 1)
+        call_command('clear_data', '--yes', verbosity=0)
+        self.assertEqual(Expense.objects.count(), 0)
+        self.assertEqual(FinanceUser.objects.count(), 4)

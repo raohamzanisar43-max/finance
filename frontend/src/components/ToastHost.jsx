@@ -7,7 +7,7 @@ export const ToastHost = () => {
   if (!toasts.length) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 w-[calc(100vw-2rem)] sm:w-96" aria-live="polite">
+    <div className="fixed top-20 right-4 z-[60] flex flex-col gap-2 w-[calc(100vw-2rem)] sm:w-96" aria-live="polite">
       {toasts.map(t => (
         <div
           key={t.id}
