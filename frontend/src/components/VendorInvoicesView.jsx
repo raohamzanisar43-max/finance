@@ -188,7 +188,7 @@ export const VendorInvoicesView = () => {
             <Input
               label="Invoice Amount (PKR)"
               type="number"
-              prefix="$"
+              prefix="Rs"
               placeholder="e.g. 250000"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}

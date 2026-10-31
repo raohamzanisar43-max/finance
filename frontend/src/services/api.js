@@ -230,9 +230,10 @@ export const auditAPI = {
 
 // ─── Bulk Import API (CSV / Excel) ─────────────────────────────────────────
 export const importAPI = {
-  upload: (dataset, file) => {
+  upload: (dataset, file, options = {}) => {
     const body = new FormData();
     body.append('file', file);
+    Object.entries(options).forEach(([key, value]) => body.append(key, String(value)));
     return apiFetch(`import/${dataset}/`, { method: 'POST', body });
   },
   template: (dataset) => apiFetch(`import/${dataset}/template/`, { blob: true }),

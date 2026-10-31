@@ -171,7 +171,7 @@ export const ClientInvoicesView = () => {
             <Input
               label="Payment Amount Received (PKR)"
               type="number"
-              prefix="$"
+              prefix="Rs"
               placeholder="e.g. 5000000"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}

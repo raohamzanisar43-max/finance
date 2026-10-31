@@ -58,6 +58,10 @@ def pkr(value):
     return f'{sign}Rs {digits}'
 
 
+def payroll_cost(qs):
+    return total(qs, 'gross_salary') + total(qs, 'allowances')
+
+
 def total(qs, field):
     return qs.aggregate(t=Sum(field))['t'] or Decimal('0')
 
@@ -146,14 +150,14 @@ def spend_for(kind, name):
         exp_q, prc_q, pay_q = exp_q.filter(location=name), prc_q.filter(location=name), pay_q.filter(location=name)
     elif kind == 'project':
         exp_q, prc_q, pay_q = exp_q.filter(project=name), prc_q.filter(project=name), pay_q.none()
-    exp, prc, pay = total(exp_q, 'amount'), total(prc_q, 'estimated_cost'), total(pay_q, 'gross_salary')
+    exp, prc, pay = total(exp_q, 'amount'), total(prc_q, 'estimated_cost'), payroll_cost(pay_q)
     return exp, prc, pay, exp + prc + pay
 
 
 def company_totals():
     exp = total(Expense.objects.filter(status='Approved'), 'amount')
     prc = total(Procurement.objects.filter(cfo_approval='Approved'), 'estimated_cost')
-    pay = total(PayrollEntry.objects.all(), 'gross_salary')
+    pay = payroll_cost(PayrollEntry.objects.all())
     rev = total(ClientInvoice.objects.all(), 'amount')
     return exp, prc, pay, exp + prc + pay, rev
 
@@ -174,7 +178,7 @@ def answer_expenses(msg, ent, today, ur):
     period = parse_period(msg, today)
     if period:
         start, end, label_en, label_ur = period
-        qs = qs.filter(created_at__date__gte=start, created_at__date__lte=end)
+        qs = qs.filter(expense_date__gte=start, expense_date__lte=end)
         scope.append(tr(ur, label_en, label_ur))
 
     rows = {s: qs.filter(status=s).aggregate(t=Sum('amount'), c=Count('id')) for s in ('Approved', 'Pending', 'Rejected')}
@@ -299,8 +303,8 @@ def answer_payroll(msg, ent, today, ur):
         return tr(ur, 'No payroll entries found.', 'Koi payroll entry nahi mili.')
     scope = f" ({ent['department']})" if ent['department'] else ''
     return tr(ur,
-              f"**Payroll{scope}**: gross {pkr(total(qs, 'gross_salary'))}, net {pkr(total(qs, 'net_salary'))} for {n} employees.",
-              f"**Payroll{scope}**: gross {pkr(total(qs, 'gross_salary'))}, net {pkr(total(qs, 'net_salary'))} ({n} employees).")
+              f"**Payroll{scope}**: earnings {pkr(payroll_cost(qs))}, net payable {pkr(total(qs, 'net_salary'))} for {n} employees.",
+              f"**Payroll{scope}**: kul tankhwah {pkr(payroll_cost(qs))}, net ada karni hai {pkr(total(qs, 'net_salary'))} ({n} employees).")
 
 
 def answer_approvals(msg, ent, today, ur):

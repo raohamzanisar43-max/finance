@@ -56,15 +56,40 @@ export const ExpensesView = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState(null);
 
-  const [formData, setFormData] = useState({
-    category: categories[0] || 'Software Licenses',
+  const today = () => new Date().toISOString().split('T')[0];
+  const emptyForm = () => ({
+    expenseDate: today(),
+    category: categories[0] || 'Stationery',
     description: '',
+    quantity: '',
+    unit: '',
+    unitPrice: '',
     amount: '',
+    paidBy: '',
+    requestedBy: '',
+    approvedBy: '',
+    paymentMode: 'Cash',
+    nonPaymentMode: '',
+    notes: '',
     department: departments[0] || 'Engineering',
     location: locations[0] || 'Islamabad',
-    project: projects[0]?.name || 'Cloud Infrastructure Upgrade',
+    project: '',
     receipt: ''
   });
+  const [formData, setFormData] = useState(emptyForm);
+
+  // Total = quantity x unit price whenever both are filled (still editable afterwards).
+  const updateQtyPrice = (field, value) => {
+    setFormData(prev => {
+      const next = { ...prev, [field]: value };
+      const q = Number(next.quantity);
+      const price = Number(next.unitPrice);
+      if (next.quantity !== '' && next.unitPrice !== '' && q > 0 && price >= 0) {
+        next.amount = String(Math.round(q * price * 100) / 100);
+      }
+      return next;
+    });
+  };
 
   const handleReceiptUpload = (e) => {
     const file = e.target.files[0];
@@ -91,15 +116,7 @@ export const ExpensesView = () => {
     });
     if (!saved) return;
     setIsModalOpen(false);
-    setFormData({
-      category: categories[0],
-      description: '',
-      amount: '',
-      department: departments[0],
-      location: locations[0],
-      project: projects[0]?.name || '',
-      receipt: ''
-    });
+    setFormData(emptyForm());
   };
 
   const filteredExpenses = expenses.filter(exp => {
@@ -194,8 +211,11 @@ export const ExpensesView = () => {
           <TableHead>
             <tr>
               <TableHeader>Expense ID</TableHeader>
+              <TableHeader>Date</TableHeader>
               <TableHeader>Category & Description</TableHeader>
-              <TableHeader>Amount</TableHeader>
+              <TableHeader>Qty × Unit Price</TableHeader>
+              <TableHeader>Total Amount</TableHeader>
+              <TableHeader>Payment</TableHeader>
               <TableHeader>Dept & Location</TableHeader>
               <TableHeader>Project</TableHeader>
               <TableHeader>Receipt</TableHeader>
@@ -206,7 +226,7 @@ export const ExpensesView = () => {
           <TableBody>
             {filteredExpenses.length === 0 ? (
               <TableRow hover={false}>
-                <TableCell colSpan={8} className="p-0">
+                <TableCell colSpan={11} className="p-0">
                   <EmptyState
                     icon={FileText}
                     title="No expense records found"
@@ -232,6 +252,7 @@ export const ExpensesView = () => {
               filteredExpenses.map(exp => (
                 <TableRow key={exp.id}>
                   <TableCell className="font-mono text-xs font-bold text-emerald-700">{exp.id}</TableCell>
+                  <TableCell className="font-mono text-xs text-slate-700 whitespace-nowrap">{exp.expenseDate}</TableCell>
                   <TableCell>
                     <div>
                       <p className="font-bold text-slate-900">{exp.description}</p>
@@ -240,8 +261,26 @@ export const ExpensesView = () => {
                       </span>
                     </div>
                   </TableCell>
+                  <TableCell className="text-xs text-slate-600 font-mono whitespace-nowrap">
+                    {exp.quantity != null
+                      ? `${exp.quantity} ${exp.unit} × ${exp.unitPrice != null ? formatPKR(exp.unitPrice) : '—'}`
+                      : '—'}
+                  </TableCell>
                   <TableCell className="font-mono text-slate-900 text-base font-extrabold">
                     {formatPKR(exp.amount)}
+                  </TableCell>
+                  <TableCell>
+                    <div className="text-[11px] space-y-0.5">
+                      {exp.paymentMode && <p className="font-bold text-slate-800">{exp.paymentMode}</p>}
+                      {exp.nonPaymentMode && (
+                        <span className="inline-block px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold">
+                          {exp.nonPaymentMode}
+                        </span>
+                      )}
+                      {exp.paidBy && <p className="text-slate-500">Paid by {exp.paidBy}</p>}
+                      {exp.requestedBy && <p className="text-slate-500">Req: {exp.requestedBy}</p>}
+                      {exp.approvedBy && <p className="text-slate-500">Appr: {exp.approvedBy}</p>}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <div className="text-xs text-slate-700">
@@ -320,35 +359,114 @@ export const ExpensesView = () => {
         size="lg"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Input
+              label="Date"
+              type="date"
+              required
+              value={formData.expenseDate}
+              onChange={(e) => setFormData({ ...formData, expenseDate: e.target.value })}
+            />
             <Select
-              label="Category"
+              label="Expense Category"
               required
               value={formData.category}
               onChange={(e) => setFormData({ ...formData, category: e.target.value })}
             >
               {categories.map(c => <option key={c} value={c}>{c}</option>)}
             </Select>
+            <Select
+              label="Payment Mode"
+              value={formData.paymentMode}
+              onChange={(e) => setFormData({ ...formData, paymentMode: e.target.value })}
+            >
+              <option value="">— Not specified —</option>
+              {['Cash', 'Bank Transfer', 'Cheque', 'Card', 'Online'].map(m => <option key={m} value={m}>{m}</option>)}
+            </Select>
+          </div>
 
+          <Input
+            label="Item / Expense Description"
+            type="text"
+            placeholder="e.g. Ball Pens Point (BLACK & BLUE)"
+            value={formData.description}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            required
+          />
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <Input
-              label="Amount (PKR)"
+              label="Qty"
               type="number"
-              prefix="$"
-              placeholder="e.g. 50000"
+              placeholder="e.g. 2"
+              value={formData.quantity}
+              onChange={(e) => updateQtyPrice('quantity', e.target.value)}
+            />
+            <Input
+              label="Unit"
+              type="text"
+              placeholder="Piece / Box / Set"
+              value={formData.unit}
+              onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+            />
+            <Input
+              label="Unit Price (PKR)"
+              type="number"
+              prefix="Rs"
+              placeholder="e.g. 200"
+              value={formData.unitPrice}
+              onChange={(e) => updateQtyPrice('unitPrice', e.target.value)}
+            />
+            <Input
+              label="Total Amount (PKR)"
+              type="number"
+              prefix="Rs"
+              placeholder="auto from Qty x Price"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
               required
             />
           </div>
 
-          <Input
-            label="Expense Description"
-            type="text"
-            placeholder="e.g. AWS Cloud Server Reservation Renewal"
-            value={formData.description}
-            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-            required
-          />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Input
+              label="Name of Person (Expense Paid By)"
+              type="text"
+              placeholder="If paid out of pocket"
+              value={formData.paidBy}
+              onChange={(e) => setFormData({ ...formData, paidBy: e.target.value })}
+            />
+            <Input
+              label="Requested By"
+              type="text"
+              value={formData.requestedBy}
+              onChange={(e) => setFormData({ ...formData, requestedBy: e.target.value })}
+            />
+            <Input
+              label="Approved By"
+              type="text"
+              value={formData.approvedBy}
+              onChange={(e) => setFormData({ ...formData, approvedBy: e.target.value })}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Select
+              label="Non Payment Mode"
+              value={formData.nonPaymentMode}
+              onChange={(e) => setFormData({ ...formData, nonPaymentMode: e.target.value })}
+            >
+              <option value="">— Paid —</option>
+              <option value="Not Paid">Not Paid (still to be paid)</option>
+            </Select>
+            <Input
+              label="Remarks"
+              type="text"
+              placeholder="e.g. Office Equipment Need"
+              value={formData.notes}
+              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+            />
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Select

@@ -50,20 +50,71 @@ class _ImportBase(APIView):
         return dataset, None
 
 
+def _build_xlsx(dataset):
+    """An Excel template laid out like the real registers (banner, name/month line, styled header)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    headers, examples = dataset['headers'], dataset['examples']
+    title = dataset.get('title')
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Template'
+    blue = PatternFill('solid', fgColor='1F4E78')
+    mid = PatternFill('solid', fgColor='4472C4')
+    thin = Side(style='thin', color='999999')
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    width = len(headers)
+
+    row = 1
+    if title:
+        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=width)
+        cell = ws.cell(row=1, column=1, value=title)
+        cell.font, cell.fill = Font(bold=True, size=14, color='FFFFFF'), blue
+        cell.alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[1].height = 24
+        ws.cell(row=2, column=1, value='Name:').font = Font(italic=True, size=12)
+        ws.cell(row=2, column=max(3, width // 2), value='Month:').font = Font(italic=True, size=12)
+        row = 3
+
+    for col, header in enumerate(headers, start=1):
+        cell = ws.cell(row=row, column=col, value=header)
+        cell.font, cell.fill, cell.border = Font(bold=True, color='FFFFFF'), mid, border
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        ws.column_dimensions[get_column_letter(col)].width = max(12, min(34, len(str(header)) + 4))
+    ws.row_dimensions[row].height = 34
+    for example in examples:
+        row += 1
+        for col, value in enumerate(example, start=1):
+            cell = ws.cell(row=row, column=col, value=value if value != '' else None)
+            cell.border = border
+    ws.freeze_panes = ws.cell(row=(4 if title else 2), column=1)
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
 class ImportTemplateView(_ImportBase):
-    """GET /api/import/<dataset>/template/ — CSV template with an example row."""
+    """GET /api/import/<dataset>/template/?as=xlsx|csv — template with example rows."""
 
     def get(self, request, dataset_key):
         dataset, error = self.resolve(request, dataset_key)
         if error:
             return error
-        buffer = io.StringIO()
-        writer = csv.writer(buffer)
-        writer.writerow(dataset['columns'])
-        writer.writerow(dataset['example'])
-        # BOM so Excel opens the UTF-8 file correctly.
-        response = HttpResponse('﻿' + buffer.getvalue(), content_type='text/csv; charset=utf-8')
-        response['Content-Disposition'] = f'attachment; filename="{dataset_key}-import-template.csv"'
+        if request.query_params.get('as', 'xlsx') == 'csv':
+            buffer = io.StringIO()
+            writer = csv.writer(buffer)
+            writer.writerow(dataset['headers'])
+            writer.writerows(dataset['examples'])
+            # BOM so Excel opens the UTF-8 file correctly.
+            response = HttpResponse('﻿' + buffer.getvalue(), content_type='text/csv; charset=utf-8')
+            response['Content-Disposition'] = f'attachment; filename="{dataset_key}-template.csv"'
+            return response
+        response = HttpResponse(
+            _build_xlsx(dataset),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        response['Content-Disposition'] = f'attachment; filename="{dataset_key}-template.xlsx"'
         return response
 
 
@@ -80,7 +131,9 @@ class ImportView(_ImportBase):
             return Response({'detail': 'Attach a .csv or .xlsx file in the "file" field.'},
                             status=status.HTTP_400_BAD_REQUEST)
         try:
-            count, ignored = run_import(dataset, upload, request.user, get_role(request))
+            options = {name: str(request.data.get(name, '')).lower() in ('1', 'true', 'yes')
+                       for name in dataset.get('options', [])}
+            count, ignored = run_import(dataset, upload, request.user, get_role(request), options)
         except ImportFileError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except ImportValidationError as exc:

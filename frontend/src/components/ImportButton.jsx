@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Upload, Download, FileSpreadsheet, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { importAPI } from '../services/api';
 import { useFinance } from '../context/FinanceContext';
+import { useAuth } from '../context/AuthContext';
 import { Button, Modal } from './ui';
 
 const ACCEPTED = '.csv,.xlsx';
@@ -13,6 +14,10 @@ const ACCEPTED = '.csv,.xlsx';
  */
 export const ImportButton = ({ dataset, label, className = '' }) => {
   const { refreshData, notify } = useFinance();
+  const { user } = useAuth();
+  // CFO/Admin can load a register of already-approved spending in one step.
+  const canPreApprove = dataset === 'expenses' && ['cfo', 'admin'].includes(user?.role);
+  const [markApproved, setMarkApproved] = useState(false);
   const inputRef = useRef(null);
   const [isOpen, setIsOpen] = useState(false);
   const [file, setFile] = useState(null);
@@ -23,6 +28,7 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
     setIsOpen(false);
     setFile(null);
     setResult(null);
+    setMarkApproved(false);
   };
 
   const pick = (selected) => {
@@ -41,7 +47,7 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${dataset}-import-template.csv`;
+      link.download = `${dataset}-template.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -56,7 +62,7 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
     setBusy(true);
     setResult(null);
     try {
-      const res = await importAPI.upload(dataset, file);
+      const res = await importAPI.upload(dataset, file, canPreApprove && markApproved ? { mark_approved: true } : {});
       notify('success', res.detail);
       await refreshData();
       close();
@@ -96,11 +102,12 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
             <span className="font-medium">
-              First row = column names. Amounts are in PKR (e.g. 125000 or Rs 1,25,000). Dates as 2026-12-31 or 31/12/2026.
+              Upload your own register as-is: title lines above the column headings and TOTAL rows are skipped automatically.
+              Amounts in PKR (650 or Rs 1,25,000); dates like 18-Oct-2026, 31/12/2026 or 2026-12-31.
             </span>
             <Button size="xs" variant="secondary" onClick={downloadTemplate}>
               <Download className="w-3.5 h-3.5" />
-              Template
+              Excel Template
             </Button>
           </div>
 
@@ -131,6 +138,21 @@ export const ImportButton = ({ dataset, label, className = '' }) => {
               onChange={(e) => pick(e.target.files?.[0])}
             />
           </div>
+
+          {canPreApprove && (
+            <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={markApproved}
+                onChange={(e) => setMarkApproved(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                <strong>Mark all imported expenses as already approved</strong> (for past records that were
+                approved on paper). Leave unticked to send them through the normal approval flow.
+              </span>
+            </label>
+          )}
 
           {result && !result.ok && (
             <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900" role="alert">

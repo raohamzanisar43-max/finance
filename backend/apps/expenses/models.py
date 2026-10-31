@@ -1,4 +1,6 @@
 """Finance Portal — Expenses Service Models"""
+import datetime
+
 from django.db import models
 
 from apps.common.helpers import next_ref_id
@@ -24,6 +26,8 @@ class Expense(models.Model):
         ('Events & Conferences',    'Events & Conferences'),
         ('Professional Services',   'Professional Services'),
         ('Subscriptions',           'Subscriptions'),
+        ('Stationery',              'Stationery'),
+        ('Extra Expense',           'Extra Expense'),
         ('Other',                   'Other'),
     ]
 
@@ -34,6 +38,16 @@ class Expense(models.Model):
     department       = models.CharField(max_length=100)
     location         = models.CharField(max_length=150, blank=True)
     project          = models.CharField(max_length=200, blank=True)
+    # Expense-register columns
+    expense_date     = models.DateField(default=datetime.date.today)
+    quantity         = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    unit             = models.CharField(max_length=30, blank=True)
+    unit_price       = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    paid_by          = models.CharField(max_length=200, blank=True, help_text='Person who paid out of pocket')
+    requested_by     = models.CharField(max_length=200, blank=True)
+    approved_by      = models.CharField(max_length=200, blank=True)
+    payment_mode     = models.CharField(max_length=50, blank=True)
+    non_payment_mode = models.CharField(max_length=50, blank=True, help_text='e.g. Not Paid')
     receipt          = models.TextField(blank=True, help_text='Base64 or URL of receipt image')
     notes            = models.TextField(blank=True)
 

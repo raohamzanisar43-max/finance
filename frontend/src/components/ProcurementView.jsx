@@ -249,7 +249,7 @@ export const ProcurementView = () => {
             <Input
               label="Estimated Cost (PKR)"
               type="number"
-              prefix="$"
+              prefix="Rs"
               placeholder="e.g. 500000"
               value={formData.estimatedCost}
               onChange={(e) => setFormData({ ...formData, estimatedCost: e.target.value })}

@@ -22,7 +22,7 @@ const LOCATIONS   = ['Islamabad', 'Lahore', 'Karachi', 'London', 'New York', 'Sa
 const CATEGORIES  = [
   'Software Licenses', 'Hardware & Equipment', 'Travel & Lodging',
   'Office Supplies', 'Client Entertainment', 'Events & Conferences',
-  'Professional Services', 'Subscriptions', 'Other'
+  'Professional Services', 'Subscriptions', 'Stationery', 'Extra Expense', 'Other'
 ];
 
 // ─── Data Normalizers (backend snake_case → frontend camelCase) ──────────────
@@ -42,6 +42,15 @@ const normalizeExpense = (e) => ({
   cfoApproval:     e.cfo_approval || 'Pending',
   createdBy:       e.created_by || 'Finance Staff',
   createdAt:       e.created_at ? e.created_at.replace('T', ' ').substring(0, 16) : '',
+  expenseDate:     e.expense_date || (e.created_at ? e.created_at.split('T')[0] : ''),
+  quantity:        e.quantity != null ? Number(e.quantity) : null,
+  unit:            e.unit || '',
+  unitPrice:       e.unit_price != null ? Number(e.unit_price) : null,
+  paidBy:          e.paid_by || '',
+  requestedBy:     e.requested_by || '',
+  approvedBy:      e.approved_by || '',
+  paymentMode:     e.payment_mode || '',
+  nonPaymentMode:  e.non_payment_mode || '',
   _pk:             e.id,  // Django PK for API calls
 });
 
@@ -88,16 +97,29 @@ const normalizeVendorInvoice = (i) => ({
   _pk:                  i.id,
 });
 
-const normalizePayroll = (p) => ({
-  id:             p.ref_id || p.id,
-  employeeName:   p.employee_name,
-  department:     p.department || '',
-  location:       p.location || '',
-  grossSalary:    Number(p.gross_salary || 0),
-  payPeriod:      p.pay_period || '',
-  designation:    p.designation || '',
-  _pk:            p.id,
-});
+const normalizePayroll = (p) => {
+  const basic = Number(p.gross_salary || 0);
+  const allowances = Number(p.allowances || 0);
+  return {
+    id:             p.ref_id || p.id,
+    employeeName:   p.employee_name,
+    department:     p.department || '',
+    location:       p.location || '',
+    basicSalary:    basic,
+    allowances,
+    // Total earnings (basic + allowances): the company cost used by every total/report.
+    grossSalary:    basic + allowances,
+    taxDeducted:    Number(p.tax_deducted || 0),
+    otherDeductions: Number(p.other_deductions || 0),
+    netSalary:      Number(p.net_salary ?? basic + allowances),
+    payPeriod:      p.pay_period || '',
+    designation:    p.designation || '',
+    paymentMode:    p.payment_mode || '',
+    paymentStatus:  p.payment_status || 'Unpaid',
+    notes:          p.notes || '',
+    _pk:            p.id,
+  };
+};
 
 const normalizeProject = (p) => ({
   id:           p.ref_id || p.id,
@@ -243,16 +265,28 @@ export const FinanceProvider = ({ children }) => {
 
   // ── Expenses ──────────────────────────────────────────────────────────────
   const addExpense = useCallback((data) => guard(async () => {
-    const result = await expensesAPI.create({
+    const num = (v) => (v === '' || v == null ? null : Number(v));
+    const payload = {
       category:    data.category,
       description: data.description,
-      amount:      data.amount,
       department:  data.department,
       location:    data.location || '',
       project:     data.project || '',
       receipt:     data.receipt || '',
       notes:       data.notes || '',
-    });
+      unit:        data.unit || '',
+      paid_by:     data.paidBy || '',
+      requested_by: data.requestedBy || '',
+      approved_by: data.approvedBy || '',
+      payment_mode: data.paymentMode || '',
+      non_payment_mode: data.nonPaymentMode || '',
+    };
+    // Optional numbers are omitted when blank so the server can derive the total from qty x price.
+    if (data.expenseDate) payload.expense_date = data.expenseDate;
+    if (num(data.amount) !== null) payload.amount = num(data.amount);
+    if (num(data.quantity) !== null) payload.quantity = num(data.quantity);
+    if (num(data.unitPrice) !== null) payload.unit_price = num(data.unitPrice);
+    const result = await expensesAPI.create(payload);
     setExpenses(prev => [normalizeExpense(result), ...prev]);
     return result;
   }, 'Expense submitted for approval'), [guard]);
@@ -351,9 +385,15 @@ export const FinanceProvider = ({ children }) => {
       employee_name: data.employeeName,
       department:    data.department || '',
       location:      data.location || '',
-      gross_salary:  data.grossSalary,
+      gross_salary:  data.basicSalary,
+      allowances:    Number(data.allowances) || 0,
+      tax_deducted:  Number(data.taxDeducted) || 0,
+      other_deductions: Number(data.otherDeductions) || 0,
       pay_period:    data.payPeriod || 'Current Month',
       designation:   data.designation || '',
+      payment_mode:  data.paymentMode || '',
+      payment_status: data.paymentStatus || 'Unpaid',
+      notes:         data.notes || '',
     });
     setPayroll(prev => [normalizePayroll(result), ...prev]);
     return result;

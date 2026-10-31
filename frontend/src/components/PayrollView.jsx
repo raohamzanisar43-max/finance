@@ -26,34 +26,38 @@ export const PayrollView = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPayslip, setSelectedPayslip] = useState(null);
 
-  const [formData, setFormData] = useState({
+  const emptyForm = () => ({
     employeeName: '',
     designation: '',
     department: departments[0] || 'Engineering',
     location: locations[0] || 'Islamabad',
-    grossSalary: ''
+    payPeriod: new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+    basicSalary: '',
+    allowances: '',
+    taxDeducted: '',
+    otherDeductions: '',
+    paymentMode: 'Bank Transfer',
+    paymentStatus: 'Unpaid',
+    notes: '',
   });
+  const [formData, setFormData] = useState(emptyForm);
+  const earnings = (Number(formData.basicSalary) || 0) + (Number(formData.allowances) || 0);
+  const previewNet = earnings - (Number(formData.taxDeducted) || 0) - (Number(formData.otherDeductions) || 0);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.employeeName || !formData.grossSalary) {
-      alert('Please fill in employee name and gross salary.');
+    if (!formData.employeeName || !formData.basicSalary) {
+      alert('Please fill in employee name and basic salary.');
       return;
     }
     // Keep the form open (and the data typed in) if the server rejects it.
     const saved = await addPayrollEntry({
       ...formData,
-      grossSalary: Number(formData.grossSalary)
+      basicSalary: Number(formData.basicSalary)
     });
     if (!saved) return;
     setIsModalOpen(false);
-    setFormData({
-      employeeName: '',
-      designation: '',
-      department: departments[0],
-      location: locations[0],
-      grossSalary: ''
-    });
+    setFormData(emptyForm());
   };
 
   return (
@@ -100,10 +104,12 @@ export const PayrollView = () => {
               <tr>
                 <th>Payroll Ref</th>
                 <th>Employee Name & Role</th>
-                <th>Monthly Gross Salary</th>
+                <th>Earnings (Basic + Allow.)</th>
+                <th>Deductions</th>
+                <th>Net Salary</th>
                 <th>Department</th>
-                <th>Location Branch</th>
-                <th>Pay Period</th>
+                <th>Month</th>
+                <th>Payment</th>
                 <th>Payslip Record</th>
               </tr>
             </thead>
@@ -120,9 +126,25 @@ export const PayrollView = () => {
                   <td className="amount-mono text-emerald-700 font-extrabold text-base">
                     {formatPKR(pay.grossSalary)}
                   </td>
-                  <td className="text-xs text-slate-700 font-bold">{pay.department}</td>
-                  <td className="text-xs text-slate-600 font-medium">{pay.location}</td>
+                  <td className="amount-mono text-rose-700 font-bold text-sm">
+                    {formatPKR(pay.taxDeducted + pay.otherDeductions)}
+                  </td>
+                  <td className="amount-mono text-slate-900 font-extrabold text-base">
+                    {formatPKR(pay.netSalary)}
+                  </td>
+                  <td className="text-xs text-slate-700 font-bold">
+                    {pay.department}
+                    <span className="block text-[10px] text-slate-500 font-medium">{pay.location}</span>
+                  </td>
                   <td className="font-mono text-xs text-slate-800 font-bold">{pay.payPeriod}</td>
+                  <td className="text-xs">
+                    <span className={`inline-block px-2 py-0.5 rounded font-bold border ${
+                      pay.paymentStatus === 'Paid'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                    }`}>{pay.paymentStatus}</span>
+                    {pay.paymentMode && <span className="block text-[10px] text-slate-500 mt-0.5">{pay.paymentMode}</span>}
+                  </td>
                   <td>
                     <button
                       onClick={() => setSelectedPayslip(pay)}
@@ -182,20 +204,6 @@ export const PayrollView = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Monthly Gross Salary (PKR)<span className="text-rose-500"> *</span></label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    placeholder="e.g. 150000"
-                    value={formData.grossSalary}
-                    onChange={(e) => setFormData({ ...formData, grossSalary: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                    required
-                  />
-                </div>
-
-                <div>
                   <label className="text-xs font-bold text-slate-700 uppercase">Department<span className="text-rose-500"> *</span></label>
                   <select
                     required
@@ -206,7 +214,6 @@ export const PayrollView = () => {
                     {departments.map(d => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
-
                 <div>
                   <label className="text-xs font-bold text-slate-700 uppercase">Location<span className="text-rose-500"> *</span></label>
                   <select
@@ -218,6 +225,95 @@ export const PayrollView = () => {
                     {locations.map(l => <option key={l} value={l}>{l}</option>)}
                   </select>
                 </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Month<span className="text-rose-500"> *</span></label>
+                  <input
+                    type="text"
+                    
+                    required
+                    placeholder="e.g. October 2026"
+                    value={formData.payPeriod}
+                    onChange={(e) => setFormData({ ...formData, payPeriod: e.target.value })}
+                    className="input-field mt-1 "
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Basic Salary (PKR)<span className="text-rose-500"> *</span></label>
+                  <input
+                    type="number"
+                    min="0" step="any"
+                    required
+                    placeholder="e.g. 150000"
+                    value={formData.basicSalary}
+                    onChange={(e) => setFormData({ ...formData, basicSalary: e.target.value })}
+                    className="input-field mt-1 amount-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Allowances (PKR)</label>
+                  <input
+                    type="number"
+                    min="0" step="any"
+                    
+                    placeholder="e.g. 20000"
+                    value={formData.allowances}
+                    onChange={(e) => setFormData({ ...formData, allowances: e.target.value })}
+                    className="input-field mt-1 amount-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Tax Deducted (PKR)</label>
+                  <input
+                    type="number"
+                    min="0" step="any"
+                    
+                    placeholder="e.g. 8000"
+                    value={formData.taxDeducted}
+                    onChange={(e) => setFormData({ ...formData, taxDeducted: e.target.value })}
+                    className="input-field mt-1 amount-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Other Deductions (PKR)</label>
+                  <input
+                    type="number"
+                    min="0" step="any"
+                    
+                    placeholder="Advances / loans / absences"
+                    value={formData.otherDeductions}
+                    onChange={(e) => setFormData({ ...formData, otherDeductions: e.target.value })}
+                    className="input-field mt-1 amount-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm">
+                <span className="font-bold text-emerald-900">Net Salary (auto-calculated)</span>
+                <span className="amount-mono font-extrabold text-emerald-700 text-lg">{formatPKR(previewNet)}</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Payment Mode<span className="text-rose-500"> *</span></label>
+                  <select required value={formData.paymentMode} onChange={(e) => setFormData({ ...formData, paymentMode: e.target.value })} className="input-field mt-1">
+                    {['Bank Transfer', 'Cash', 'Cheque', 'Online'].map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase">Payment Status<span className="text-rose-500"> *</span></label>
+                  <select required value={formData.paymentStatus} onChange={(e) => setFormData({ ...formData, paymentStatus: e.target.value })} className="input-field mt-1">
+                    <option value="Unpaid">Unpaid</option>
+                    <option value="Paid">Paid</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 uppercase">Remarks</label>
+                <input type="text" value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} className="input-field mt-1" placeholder="Optional note" />
               </div>
 
               <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
@@ -251,7 +347,7 @@ export const PayrollView = () => {
             <div className="p-6 rounded-xl bg-slate-50 border border-slate-200 space-y-4 text-xs font-sans shadow-xs">
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                 <div>
-                  <h4 className="text-base font-extrabold text-slate-900">GLOBAL TECH ENTERPRISE INC.</h4>
+                  <h4 className="text-base font-extrabold text-slate-900">NOVU LABS</h4>
                   <p className="text-[10px] text-slate-500 font-medium">Finance Department • Monthly Payroll Slip</p>
                 </div>
                 <div className="text-right">
@@ -275,21 +371,32 @@ export const PayrollView = () => {
 
               <div className="border-t border-b border-slate-200 py-3 space-y-2">
                 <div className="flex justify-between font-bold text-slate-900">
-                  <span>Gross Salary Payment:</span>
-                  <span className="amount-mono text-slate-900">{formatPKR(selectedPayslip.grossSalary)}</span>
+                  <span>Basic Salary:</span>
+                  <span className="amount-mono">{formatPKR(selectedPayslip.basicSalary)}</span>
                 </div>
-                <div className="flex justify-between text-[11px] text-slate-500 font-medium">
-                  <span>Tax & Deductions (v1 Excluded):</span>
-                  <span className="font-mono">Rs 0</span>
+                <div className="flex justify-between text-slate-700 font-medium">
+                  <span>Allowances:</span>
+                  <span className="amount-mono">{formatPKR(selectedPayslip.allowances)}</span>
+                </div>
+                <div className="flex justify-between text-rose-700 font-medium">
+                  <span>Tax Deducted:</span>
+                  <span className="amount-mono">- {formatPKR(selectedPayslip.taxDeducted)}</span>
+                </div>
+                <div className="flex justify-between text-rose-700 font-medium">
+                  <span>Other Deductions:</span>
+                  <span className="amount-mono">- {formatPKR(selectedPayslip.otherDeductions)}</span>
                 </div>
               </div>
 
               <div className="flex justify-between items-center pt-2">
                 <span className="font-extrabold text-slate-900">NET PAYOUT:</span>
                 <span className="text-xl font-extrabold text-emerald-700 amount-mono">
-                  {formatPKR(selectedPayslip.grossSalary)}
+                  {formatPKR(selectedPayslip.netSalary)}
                 </span>
               </div>
+              <p className="text-[10px] text-slate-500 font-medium">
+                {selectedPayslip.paymentStatus} {selectedPayslip.paymentMode ? `via ${selectedPayslip.paymentMode}` : ''}
+              </p>
             </div>
 
             <div className="flex justify-between items-center border-t border-slate-200 pt-3">

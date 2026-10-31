@@ -248,7 +248,7 @@ export const ReimbursementsView = () => {
             <Input
               label="Claim Amount (PKR)"
               type="number"
-              prefix="$"
+              prefix="Rs"
               placeholder="e.g. 15000"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}

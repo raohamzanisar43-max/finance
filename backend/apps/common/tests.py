@@ -240,17 +240,18 @@ class PayrollTests(PortalTestCase):
     def test_net_salary_computed_with_decimal_math(self):
         res = self.as_role('manager').post('/api/payroll/', {
             'employee_name': 'Ann', 'designation': 'Dev', 'department': 'Engineering',
-            'gross_salary': '5000.00', 'pay_period': 'Jan 2026'})
+            'gross_salary': '5000.00', 'allowances': '500.00', 'tax_deducted': '250.00',
+            'other_deductions': '250.00', 'pay_period': 'Jan 2026'})
         self.assertEqual(res.status_code, 201, res.data)
-        self.assertEqual(Decimal(res.data['net_salary']), Decimal('4000.00'))
-        self.assertEqual(Decimal(res.data['tax_deducted']), Decimal('1000.00'))
+        self.assertEqual(Decimal(res.data['net_salary']), Decimal('5000.00'))   # 5000 + 500 - 250 - 250
+        self.assertEqual(res.data['payment_status'], 'Unpaid')
 
     def test_editing_gross_recomputes_net(self):
         entry = PayrollEntry.objects.create(employee_name='A', designation='D', department='X',
                                             gross_salary=Decimal('1000'), pay_period='Jan')
         res = self.as_role('cfo').patch(f'/api/payroll/{entry.pk}/', {'gross_salary': '2000.00'})
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(Decimal(res.data['net_salary']), Decimal('1600.00'))
+        self.assertEqual(Decimal(res.data['net_salary']), Decimal('2000.00'))
 
     def test_staff_cannot_write_payroll(self):
         client = self.as_role('staff')
@@ -453,19 +454,26 @@ class BulkImportTests(PortalTestCase):
         self.assertEqual(self.as_role('admin').post('/api/import/nope/', {}, format='multipart').status_code, 404)
 
     def test_template_download(self):
-        res = self.as_role('staff').get('/api/import/expenses/template/')
+        res = self.as_role('staff').get('/api/import/expenses/template/?as=csv')
         self.assertEqual(res.status_code, 200)
         self.assertIn('text/csv', res['Content-Type'])
-        self.assertIn(b'category,description,amount', res.content)
+        self.assertIn(b'Item / Expense Description', res.content)
+        xlsx = self.as_role('staff').get('/api/import/expenses/template/')
+        self.assertIn('spreadsheetml', xlsx['Content-Type'])
         self.assertEqual(self.as_role('staff').get('/api/import/budgets/template/').status_code, 403)
 
     def test_every_template_imports_cleanly(self):
         """The shipped example row for each dataset must itself be valid."""
         from apps.common.datasets import DATASETS
         for key in DATASETS:
-            res = self.as_role('admin').get(f'/api/import/{key}/template/')
-            res2 = self.upload('admin', key, res.content.decode('utf-8-sig'))
-            self.assertEqual(res2.status_code, 201, (key, res2.data))
+            csv_res = self.as_role('admin').get(f'/api/import/{key}/template/?as=csv')
+            res = self.upload('admin', key, csv_res.content.decode('utf-8-sig'))
+            self.assertEqual(res.status_code, 201, (key, 'csv', res.data))
+            # The styled Excel template (with banner rows above the header) imports too.
+            DATASETS[key]['serializer'].Meta.model.objects.all().delete()
+            xlsx_res = self.as_role('admin').get(f'/api/import/{key}/template/')
+            res = self.upload('admin', key, xlsx_res.content, name=f'{key}.xlsx')
+            self.assertEqual(res.status_code, 201, (key, 'xlsx', res.data))
 
 
 class AssistantTests(PortalTestCase):
@@ -554,3 +562,101 @@ class ClearDataTests(PortalTestCase):
         call_command('clear_data', '--yes', verbosity=0)
         self.assertEqual(Expense.objects.count(), 0)
         self.assertEqual(FinanceUser.objects.count(), 4)
+
+
+class RegisterLayoutImportTests(PortalTestCase):
+    """The real 'Stationery Items & Extra Expenses Register' sheet, reproduced row for row."""
+
+    def build_register(self, with_total_row=True):
+        import io
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.merge_cells('A1:N1')
+        ws['A1'] = 'STATIONERY ITEMS & EXTRA EXPENSES REGISTER'
+        ws['A2'] = 'Name:'
+        ws['H2'] = 'Month:  October'
+        ws.append([])
+        ws.append(['S. No.', 'Date', 'Expense Category', 'Item / Expense Description', 'Qty', 'Unit',
+                   'Unit Price (PKR)', 'Total Amount (PKR)', 'Name of Person (Expense Paid By)',
+                   'Requested By', 'Approved By', 'Payment Mode', 'Non Payment Mode', 'Remarks'])
+        ws.append([1, '18-Oct-2026', 'Stationery', 'Pocket File (60 Page )', 1, 'Piece', 650, 650, None, None, None, 'Cash', None, 'Office Equipment Need'])
+        ws.append([2, '18-Oct-2026', 'Stationery', 'Ball Pens Point (BLACK & BLUE)', 2, 'Box', 200, 400, None, None, None, 'Cash', None, 'Office Equipment Need'])
+        ws.append([8, '06-Oct-2026', 'Extra Expense', 'Remote Cell', 1, 'Set', 90, 90, 'Fatima Nisar', None, None, None, 'Not Paid', 'Office Equipment Need'])
+        ws.append([8, '06-Oct-2026', 'Extra Expense', 'Medicine', None, None, 190, 190, 'Fatima Nisar', None, None, None, 'Not Paid', 'Office Equipment Need'])
+        ws.append([11, '18-Oct-2026', 'Extra Expense', 'Meta Ads', None, None, '7,000 (Old ) + 3,200 (New)', 10200, 'Hamza Nisar', None, None, 'Cash', None, 'Office Equipment Need'])
+        ws.append([13, '22-Oct-2026', 'Extra Expense', 'Maheen Javed Laptop Repair', None, None, 5000, 5000, 'Rubakh Hassan', None, None, None, 'Not Paid', 'Office Equipment Need'])
+        ws.append([14, '30-Oct-2026', 'Extra Expense', 'Bikea For Sims', None, None, None, 250, None, None, None, None, None, None])
+        if with_total_row:
+            ws.append([None, None, None, 'TOTAL', None, None, None, 17180])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    def upload(self, role, data, **fields):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        f = SimpleUploadedFile('register.xlsx', data)
+        return self.as_role(role).post('/api/import/expenses/', {'file': f, **fields}, format='multipart')
+
+    def test_register_imports_with_all_columns(self):
+        res = self.upload('staff', self.build_register())
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['imported'], 7)            # TOTAL row skipped, title/header rows ignored
+        pen = Expense.objects.get(description__startswith='Ball Pens')
+        self.assertEqual((pen.category, pen.unit, pen.quantity, pen.unit_price, pen.amount),
+                         ('Stationery', 'Box', Decimal('2'), Decimal('200'), Decimal('400')))
+        self.assertEqual(pen.expense_date, datetime.date(2026, 10, 18))
+        self.assertEqual((pen.payment_mode, pen.notes, pen.department), ('Cash', 'Office Equipment Need', 'Finance'))
+        medicine = Expense.objects.get(description='Medicine')
+        self.assertEqual((medicine.paid_by, medicine.non_payment_mode), ('Fatima Nisar', 'Not Paid'))
+        self.assertEqual(medicine.status, 'Pending')
+
+    def test_text_unit_price_kept_as_remark_and_total_used(self):
+        self.upload('staff', self.build_register())
+        ads = Expense.objects.get(description='Meta Ads')
+        self.assertEqual(ads.amount, Decimal('10200'))
+        self.assertIsNone(ads.unit_price)
+        self.assertIn('7,000 (Old ) + 3,200 (New)', ads.notes)
+
+    def test_total_is_computed_from_qty_times_price_when_missing(self):
+        res = self.as_role('staff').post('/api/expenses/', {
+            'category': 'Stationery', 'description': 'Notebooks', 'department': 'Finance',
+            'quantity': '3', 'unit_price': '120.50'})
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Decimal(res.data['amount']), Decimal('361.50'))
+        self.assertEqual(self.as_role('staff').post('/api/expenses/', {
+            'category': 'Other', 'description': 'No amount', 'department': 'Finance'}).status_code, 400)
+
+    def test_mark_approved_only_for_cfo_or_admin(self):
+        self.upload('staff', self.build_register(), mark_approved='true')
+        self.assertFalse(Expense.objects.filter(status='Approved').exists())
+        Expense.objects.all().delete()
+        res = self.upload('cfo', self.build_register(), mark_approved='true')
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(Expense.objects.filter(status='Approved', cfo_approval='Approved').count(), 7)
+
+    def test_salary_sheet_with_banner_and_net_column(self):
+        import io
+        from openpyxl import Workbook
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        wb = Workbook()
+        ws = wb.active
+        ws['A1'] = 'MONTHLY SALARY SHEET'
+        ws.append([])
+        ws.append(['S. No.', 'Employee Name', 'Designation', 'Basic Salary (PKR)', 'Allowances (PKR)',
+                   'Deductions', 'Net Salary (PKR)', 'Status'])
+        ws.append([1, 'Sara Ahmed', 'Designer', 150000, 20000, 2000, 168000, 'Paid'])
+        ws.append([2, 'Ali Raza', 'Accountant', 90000, 0, 0, 90000, 'unpaid'])
+        buf = io.BytesIO()
+        wb.save(buf)
+        res = self.as_role('manager').post(
+            '/api/import/payroll/', {'file': SimpleUploadedFile('salary.xlsx', buf.getvalue())}, format='multipart')
+        self.assertEqual(res.status_code, 201, res.data)
+        sara = PayrollEntry.objects.get(employee_name='Sara Ahmed')
+        self.assertEqual(sara.net_salary, Decimal('168000'))        # computed server-side: 150000 + 20000 - 2000
+        self.assertEqual(sara.payment_status, 'Paid')
+        self.assertEqual(PayrollEntry.objects.get(employee_name='Ali Raza').payment_status, 'Unpaid')
+
+    def test_file_without_recognisable_headings_rejected(self):
+        res = self.upload('staff', b'not,an,expense\n1,2,3\n')
+        self.assertEqual(res.status_code, 400)
