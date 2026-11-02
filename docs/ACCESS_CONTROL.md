@@ -67,7 +67,18 @@ approvals, vendor invoices, reimbursements and procurement.
 Example questions: `Kitna expense hua hai aur kitna baqi hai? Kon se projects chal rahe hain?`,
 `Engineering ka budget kitna baqi hai`, `Is mahine ka kharcha`, `Profit kitna hai`, `Pending approvals`.
 
-## Importing data
+## Importing data (any Excel or CSV)
 
-Each module page has **Import CSV / Excel**. Imports follow the same role rules as manual entry and are
-recorded in the audit trail. Clearing sample data (admin on the server): `python manage.py clear_data --yes`.
+Each module page has **Import CSV / Excel**. It works with your own spreadsheets, not only the templates:
+
+1. **Analyse** - the file is read (nothing is saved). Every sheet is checked on its own; title lines, empty
+   numbered rows and TOTAL rows are ignored. Column headings are matched by meaning ("Particulars" =
+   description, "Staff Name" = employee, "Chq No" = cheque number) and tolerate small typos.
+2. **Review** - each sheet shows its columns with sample data and a suggested "goes into" field. Sheets whose
+   headings are recognised are pre-selected; for a sheet with no usable headings, columns are *guessed* from
+   their data (dates, amounts, text) and shown for review only. Change any column, ignore it, or skip a sheet.
+3. **Check data** - a full dry run reports every problem by sheet and row, saving nothing.
+4. **Import** - all rows are saved, or none if any row is invalid.
+
+Imports follow the same role rules as manual entry and are recorded in the audit trail.
+Clearing sample data (admin on the server): `python manage.py clear_data --yes`.

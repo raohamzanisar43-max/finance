@@ -238,6 +238,11 @@ export const importAPI = {
     return apiFetch(`import/${dataset}/`, { method: 'POST', body });
   },
   template: (dataset) => apiFetch(`import/${dataset}/template/`, { blob: true }),
+  analyze: (dataset, file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiFetch(`import/${dataset}/analyze/`, { method: 'POST', body });
+  },
 };
 
 // ─── Payment proofs & documents ────────────────────────────────────────────

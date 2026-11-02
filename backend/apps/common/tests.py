@@ -1044,3 +1044,163 @@ class PaymentProofTests(PortalTestCase):
         self.assertEqual(self.as_role('cfo').delete(f'/api/attachments/{theirs}/').status_code, 204)
         self.assertTrue(AuditLog.objects.filter(action='Uploaded Document').exists())
         self.assertTrue(AuditLog.objects.filter(action='Deleted Document').exists())
+
+
+class AnyExcelMappingTests(PortalTestCase):
+    """Spreadsheets that are NOT the templates: odd headings, typos, unlabelled columns, manual mapping."""
+
+    def book(self, *sheets):
+        import io
+        from openpyxl import Workbook
+        wb = Workbook()
+        wb.remove(wb.active)
+        for title, rows in sheets:
+            ws = wb.create_sheet(title)
+            for row in rows:
+                ws.append(row)
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    def post(self, role, path, data, **fields):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.as_role(role).post(path, {'file': SimpleUploadedFile('any.xlsx', data), **fields}, format='multipart')
+
+    def analyze(self, dataset, data, role='manager'):
+        res = self.post(role, f'/api/import/{dataset}/analyze/', data)
+        self.assertEqual(res.status_code, 200, res.data)
+        return res.data
+
+    def test_everyday_headings_are_understood_without_any_template(self):
+        d = datetime.date
+        data = self.book(('Cash Book', [
+            ['Office cash book - November'],
+            ['Sr', 'Dated', 'Particulars', 'Debit (Rs)', 'Remarks'],
+            [1, d(2026, 11, 3), 'Tea and biscuits for guests', 1250, 'pantry'],
+            [2, d(2026, 11, 4), 'Courier charges', 800, None],
+        ]))
+        sheet = self.analyze('expenses', data, role='staff')['sheets'][0]
+        by_header = {c['header']: c['field'] for c in sheet['columns']}
+        self.assertEqual(by_header['Dated'], 'expense_date')
+        self.assertEqual(by_header['Particulars'], 'description')
+        self.assertEqual(by_header['Debit (Rs)'], 'amount')
+        self.assertEqual(by_header['Remarks'], 'notes')
+        self.assertTrue(sheet['usable'])
+        self.assertEqual((sheet['header_row'], sheet['row_count']), (2, 2))
+        self.assertEqual(self.post('staff', '/api/import/expenses/', data).status_code, 201)
+        self.assertEqual(Expense.objects.get(description='Courier charges').amount, Decimal('800'))
+
+    def test_misspelt_headings_still_match(self):
+        data = self.book(('S', [['Desciption', 'Ammount', 'Departmnt'], ['Printer ink', 4500, 'Finance']]))
+        columns = {c['header']: c['field'] for c in self.analyze('expenses', data)['sheets'][0]['columns']}
+        self.assertEqual(columns, {'Desciption': 'description', 'Ammount': 'amount', 'Departmnt': 'department'})
+
+    def test_unlabelled_columns_are_guessed_from_the_data_and_can_be_imported_with_that_mapping(self):
+        import json
+        d = datetime.date
+        data = self.book(('Sheet1', [
+            ['Col A', 'Col B', 'Col C'],
+            [d(2026, 10, 5), 'Monthly internet bill for the main office', 6500],
+            [d(2026, 10, 9), 'Generator diesel refill for the week', 18000],
+        ]))
+        sheet = self.analyze('expenses', data)['sheets'][0]
+        guessed = {c['header']: (c['field'], c['source']) for c in sheet['columns']}
+        self.assertEqual(guessed['Col A'], ('expense_date', 'guess'))
+        self.assertEqual(guessed['Col B'], ('description', 'guess'))
+        self.assertEqual(guessed['Col C'], ('amount', 'guess'))
+        # Without a mapping the importer stays strict; with the reviewed mapping it works.
+        self.assertEqual(self.post('staff', '/api/import/expenses/', data).status_code, 400)
+        mapping = {'Sheet1': {'include': True, 'header_row': sheet['header_row'],
+                              'columns': {str(c['index']): c['field'] for c in sheet['columns']}}}
+        res = self.post('staff', '/api/import/expenses/', data, mapping=json.dumps(mapping))
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Expense.objects.get(description__startswith='Generator').amount, Decimal('18000'))
+
+    def test_user_can_remap_a_column_manually(self):
+        import json
+        data = self.book(('S', [['Item', 'Who', 'Cost'], ['Stapler', 'Ali', 300]]))
+        mapping = {'S': {'columns': {'0': 'description', '1': 'paid_by', '2': 'amount'}}}
+        res = self.post('staff', '/api/import/expenses/', data, mapping=json.dumps(mapping))
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Expense.objects.get(description='Stapler').paid_by, 'Ali')
+
+    def test_a_column_can_be_ignored_and_a_sheet_excluded(self):
+        import json
+        data = self.book(
+            ('March', [['Particulars', 'Amount', 'Internal code'], ['Tea', 100, 'x1']]),
+            ('Scratch', [['Particulars', 'Amount'], ['Should not import', 999]]))
+        mapping = {'March': {'columns': {'2': ''}}, 'Scratch': {'include': False}}
+        res = self.post('staff', '/api/import/expenses/', data, mapping=json.dumps(mapping))
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Expense.objects.count(), 1)
+        self.assertIn('Scratch', {s['sheet'] for s in res.data['skipped_sheets']})
+
+    def test_dry_run_checks_everything_and_saves_nothing(self):
+        data = self.book(('S', [['Particulars', 'Amount'], ['Good', 100], ['Bad', -5]]))
+        bad = self.post('staff', '/api/import/expenses/', data, dry_run='true')
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(bad.data['row_errors'][0]['row'], 3)
+        good = self.book(('S', [['Particulars', 'Amount'], ['Good', 100]]))
+        ok = self.post('staff', '/api/import/expenses/', good, dry_run='true')
+        self.assertEqual((ok.status_code, ok.data['would_import'], ok.data['dry_run']), (200, 1, True))
+        self.assertEqual(Expense.objects.count(), 0)
+
+    def test_any_salary_sheet_layout_imports(self):
+        data = self.book(('Staff', [
+            ['Staff Name', 'Basic', 'Conveyance', 'Tax', 'Deductions', 'Month', 'Chq No'],
+            ['Ali Raza', 90000, 10000, 2500, 500, 'Oct 2026', 7001],
+            ['Sana Khan', 60000, None, None, None, 'Oct 2026', None],
+        ]))
+        res = self.post('manager', '/api/import/payroll/', data)
+        self.assertEqual(res.status_code, 201, res.data)
+        ali = PayrollEntry.objects.get(employee_name='Ali Raza')
+        self.assertEqual((ali.pay_period, ali.cheque_number, ali.net_salary, ali.payment_status),
+                         ('October 2026', '7001', Decimal('97000'), 'Paid'))
+        self.assertEqual(PayrollEntry.objects.get(employee_name='Sana Khan').net_salary, Decimal('60000'))
+
+    def test_analyze_respects_roles_and_authentication(self):
+        data = self.book(('S', [['Staff Name', 'Basic'], ['A', 1]]))
+        self.assertEqual(self.post('staff', '/api/import/payroll/analyze/', data).status_code, 403)
+        self.assertEqual(self.post('manager', '/api/import/payroll/', data, mapping='not json').status_code, 400)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.post('/api/import/expenses/analyze/').status_code, 401)
+
+    def test_field_catalogue_lists_required_fields(self):
+        data = self.book(('S', [['Particulars', 'Amount'], ['x', 1]]))
+        fields = {f['key']: f for f in self.analyze('expenses', data)['fields']}
+        self.assertTrue(fields['description']['required'] and fields['amount']['required'])
+        self.assertFalse(fields['department']['required'])
+        self.assertEqual(fields['amount']['label'], 'Total Amount')
+
+
+class MappingSafetyTests(PortalTestCase):
+    """Guesses are suggestions only: they must never make an unrelated sheet look ready."""
+    book = AnyExcelMappingTests.book
+    post = AnyExcelMappingTests.post
+    analyze = AnyExcelMappingTests.analyze
+
+    def test_unrelated_sheets_are_not_ready_even_if_they_contain_dates_and_numbers(self):
+        d = datetime.date
+        data = self.book(
+            ('Attendance', [['Name', 'Mon', 'Tue'], ['Ali', 'P', 'A'], ['Sana', 'P', 'P']]),
+            ('Notes', [['Joining Date', 'Stipend', 'Type'], [d(2026, 1, 5), 20000, 'Intern']]),
+            ('Expenses', [['Particulars', 'Amount'], ['Tea', 100]]))
+        sheets = {s['name']: s for s in self.analyze('expenses', data)['sheets']}
+        self.assertTrue(sheets['Expenses']['usable'])
+        self.assertFalse(sheets['Attendance']['usable'])
+        self.assertFalse(sheets['Notes']['usable'])           # stipend list is not a salary/expense register
+        payroll = {s['name']: s for s in self.analyze('payroll', data)['sheets']}
+        self.assertFalse(payroll['Notes']['usable'])           # "Stipend" alone is ambiguous: not the salary column
+
+    def test_unrelated_heading_is_not_fuzzy_matched_to_a_date(self):
+        data = self.book(('S', [['Transaction ID', 'Particulars', 'Amount'], ['TX-1', 'Tea', 100]]))
+        columns = {c['header']: c['field'] for c in self.analyze('expenses', data)['sheets'][0]['columns']}
+        self.assertEqual(columns['Transaction ID'], '')
+        self.assertEqual(columns['Particulars'], 'description')
+
+    def test_dry_run_message_names_skipped_sheets(self):
+        data = self.book(('Tea', [['Particulars', 'Amount'], ['x', 1]]), ('Junk', [['a', 'b'], [1, 2]]))
+        res = self.post('staff', '/api/import/expenses/', data, dry_run='true')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertIn('Skipped', res.data['detail'])
+        self.assertEqual(Expense.objects.count(), 0)

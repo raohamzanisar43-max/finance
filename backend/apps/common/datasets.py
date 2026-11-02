@@ -251,6 +251,8 @@ DATASETS = {
         'key_field': 'description',
         'options': ['mark_approved'],
         'info_line': True,
+        'required_extra': ['amount'],
+        'satisfied_by': {'amount': ['quantity', 'unit_price']},
         'sum_columns': (7,),
         'label_column': 3,
     },
@@ -302,3 +304,64 @@ DATASETS = {
         'budgets', 'budgets', BudgetSerializer, ('cfo', 'admin'), _by,
         ['department', 'Engineering', 42000000, '2026', ''], 'name'),
 }
+
+
+# ─── Everyday spreadsheet vocabulary ────────────────────────────────────────
+# Teams name columns in their own way ("Particulars", "Staff Name", "Chq No"). Each word below is
+# accepted as an alias for the field, unless the dataset already maps that word to something else.
+EXPENSE_SYNONYMS = {
+    'description': ['particulars', 'details', 'detail', 'item', 'items', 'item_name', 'expense', 'expense_detail',
+                    'expense_details', 'narration', 'purpose', 'nature_of_expense', 'description_of_expense', 'work'],
+    'amount': ['amount', 'total', 'total_amount', 'debit', 'cost', 'expense_amount', 'value', 'payment',
+               'net_amount', 'bill_amount', 'rs'],
+    'expense_date': ['date', 'dated', 'transaction_date', 'bill_date', 'expense_date', 'day'],
+    'category': ['category', 'type', 'head', 'expense_head', 'expense_type', 'nature', 'account_head'],
+    'quantity': ['qty', 'quantity', 'nos', 'pcs', 'units'],
+    'unit_price': ['rate', 'unit_cost', 'per_unit', 'price', 'unit_rate'],
+    'notes': ['remarks', 'remark', 'note', 'notes', 'comments', 'comment'],
+    'payment_mode': ['mode', 'payment_method', 'method', 'paid_via', 'payment_type'],
+    'department': ['dept', 'department', 'section'],
+    'project': ['project', 'job', 'site', 'cost_centre', 'cost_center'],
+    'requested_by': ['requested_by', 'requester', 'requisition_by'],
+    'approved_by': ['approved_by', 'approver', 'authorised_by', 'authorized_by'],
+    'paid_by': ['paid_by', 'spent_by', 'expense_paid_by', 'person'],
+}
+PAYROLL_SYNONYMS = {
+    'employee_name': ['name', 'employee', 'staff', 'staff_name', 'emp_name', 'employee_name', 'full_name', 'member'],
+    'gross_salary': ['basic', 'basic_pay', 'basic_salary', 'salary', 'pay', 'monthly_salary', 'base_salary',
+                     'base_pay'],
+    'allowances': ['allowance', 'allowances', 'conveyance', 'conveyance_allowance', 'ta', 'da', 'hra', 'benefits',
+                   'travel_allowance'],
+    'tax_deducted': ['tax', 'income_tax', 'w_h_tax', 'wht', 'tax_deduction', 'tax_deducted'],
+    'other_deductions': ['deductions', 'deduction', 'advance', 'loan', 'other_deductions', 'absent_deduction'],
+    'pay_period': ['month', 'period', 'salary_month', 'for_month', 'pay_month', 'pay_period'],
+    'designation': ['designation', 'position', 'title', 'role', 'job_title', 'post'],
+    'department': ['department', 'dept'],
+    'cheque_number': ['cheque', 'cheque_no', 'cheque_number', 'check_no', 'check_number', 'chq_no', 'chq', 'cheque_num'],
+    'cheque_date': ['cheque_date', 'check_date', 'chq_date'],
+    'payment_date': ['date', 'paid_date', 'payment_date', 'pay_date'],
+    'payment_mode': ['mode', 'payment_method', 'payment_mode'],
+    'payment_status': ['status', 'paid_status', 'payment_status'],
+    'notes': ['remarks', 'remark', 'note', 'notes', 'comments'],
+}
+
+
+def _merge_synonyms(dataset, synonyms):
+    aliases = dataset['aliases']
+    for field, words in synonyms.items():
+        for word in words:
+            aliases.setdefault(_header_key(word), field)
+
+
+_merge_synonyms(DATASETS['expenses'], EXPENSE_SYNONYMS)
+_merge_synonyms(DATASETS['payroll'], PAYROLL_SYNONYMS)
+
+# What an unlabelled column most likely holds, judged from its data (used only to pre-fill the mapping screen).
+DATASETS['expenses'].update({
+    'infer': {'date': 'expense_date', 'money': 'amount', 'text_long': 'description'},
+    'infer_money_pick': 'last',
+})
+DATASETS['payroll'].update({
+    'infer': {'date': 'payment_date', 'money': 'gross_salary', 'text': 'employee_name', 'text_long': 'employee_name'},
+    'infer_money_pick': 'first',
+})

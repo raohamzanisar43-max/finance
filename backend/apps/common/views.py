@@ -1,6 +1,7 @@
 """Finance Portal — Portal-wide system views."""
 import csv
 import io
+import json
 
 from django.http import HttpResponse
 from rest_framework import status
@@ -14,7 +15,7 @@ from apps.audit.helpers import log_action
 from .datasets import DATASETS
 from .helpers import get_role
 from .exports import EXPORTERS
-from .importer import ImportFileError, ImportValidationError, run_import
+from .importer import ImportFileError, ImportValidationError, analyze, run_import
 from .xlsx import build_workbook
 
 
@@ -100,7 +101,17 @@ class ImportView(_ImportBase):
         try:
             options = {name: str(request.data.get(name, '')).lower() in ('1', 'true', 'yes')
                        for name in dataset.get('options', [])}
-            count, ignored, used, skipped = run_import(dataset, upload, request.user, get_role(request), options)
+            dry_run = str(request.data.get('dry_run', '')).lower() in ('1', 'true', 'yes')
+            mapping = None
+            if request.data.get('mapping'):
+                try:
+                    mapping = json.loads(request.data['mapping'])
+                    if not isinstance(mapping, dict):
+                        raise ValueError
+                except ValueError:
+                    return Response({'detail': 'The column mapping is not valid.'}, status=status.HTTP_400_BAD_REQUEST)
+            count, ignored, used, skipped = run_import(
+                dataset, upload, request.user, get_role(request), options, mapping=mapping, dry_run=dry_run)
         except ImportFileError as exc:
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except ImportValidationError as exc:
@@ -121,6 +132,12 @@ class ImportView(_ImportBase):
             shown = '; '.join(f"{s['sheet']} ({s['reason']})" for s in skipped[:3])
             more = f' and {len(skipped) - 3} more' if len(skipped) > 3 else ''
             skipped_note = f' Skipped: {shown}{more}.'
+        if dry_run:
+            return Response({
+                'detail': f'All {count} rows are valid and ready to import.' + sheet_note + skipped_note,
+                'dry_run': True, 'would_import': count, 'sheets': used, 'skipped_sheets': skipped,
+            }, status=status.HTTP_200_OK)
+
         log_action(request, 'Imported Data', f'Imported {count} {dataset["label"]} from {upload.name}{sheet_note}')
         return Response({
             'detail': f'Imported {count} {dataset["label"]} successfully.' + sheet_note + skipped_note,
@@ -129,6 +146,24 @@ class ImportView(_ImportBase):
             'sheets': used,
             'skipped_sheets': skipped,
         }, status=status.HTTP_201_CREATED)
+
+
+class ImportAnalyzeView(_ImportBase):
+    """POST /api/import/<dataset>/analyze/ — inspect any spreadsheet and propose a column mapping (saves nothing)."""
+    parser_classes = [MultiPartParser]
+
+    def post(self, request, dataset_key):
+        dataset, error = self.resolve(request, dataset_key)
+        if error:
+            return error
+        upload = request.FILES.get('file')
+        if upload is None:
+            return Response({'detail': 'Attach a .csv or .xlsx file in the "file" field.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            return Response(analyze(dataset, upload, request.user))
+        except ImportFileError as exc:
+            return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class ExportView(APIView):
