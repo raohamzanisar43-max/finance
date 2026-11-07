@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'apps.audit',
     'apps.assistant',
     'apps.attachments',
+    'apps.customfields',
 ]
 
 MIDDLEWARE = [

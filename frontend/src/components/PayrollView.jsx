@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
 import { ConfirmDialog } from './ConfirmDialog';
+import { CustomFieldInputs, ManageColumnsButton, formatCustomValue } from './CustomFields';
 import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { ExportButton } from './ExportButton';
 import { formatPKR } from '../utils/currency';
@@ -28,6 +29,7 @@ export const PayrollView = () => {
     markPayrollPaid,
     updatePayrollEntry,
     deletePayrollEntry,
+    customFields,
     totalPayrollSpend
   } = useFinance();
 
@@ -55,6 +57,7 @@ export const PayrollView = () => {
     chequeDate: '',
     extraExpenses: '',
     notes: '',
+    extra: {},
   });
   const [formData, setFormData] = useState(emptyForm);
   const earnings = (Number(formData.basicSalary) || 0) + (Number(formData.allowances) || 0);
@@ -72,6 +75,7 @@ export const PayrollView = () => {
   const monthLabel = month === 'All' ? 'All months' : month;
 
   const isAdmin = userRole === 'admin';
+  const extraColumns = customFields.payroll;
 
   const monthValue = (label) => {                 // "September 2026" -> "2026-09" for <input type="month">
     const d = new Date(`${label} 1`);
@@ -104,6 +108,7 @@ export const PayrollView = () => {
       chequeDate: pay.chequeDate,
       extraExpenses: pay.extraExpenses || '',
       notes: pay.notes,
+      extra: { ...(pay.extra || {}) },
     });
     setIsModalOpen(true);
   };
@@ -159,6 +164,7 @@ export const PayrollView = () => {
             <div className="flex flex-wrap items-center gap-2">
               <ImportButton dataset="payroll" label="Payroll Entries" />
                   <ExportButton dataset="payroll" period={month === 'All' ? '' : month} />
+                  {isAdmin && <ManageColumnsButton dataset="payroll" label="Payroll" />}
               <button
               onClick={openAdd}
               className="btn btn-primary text-xs shadow-sm"
@@ -217,6 +223,7 @@ export const PayrollView = () => {
                 <th>Net Salary</th>
                 <th>Department</th>
                 <th>Month</th>
+                {extraColumns.map(f => <th key={f.key}>{f.label}</th>)}
                 <th>Payment</th>
                 <th>Payslip{isAdmin ? ' / Actions' : ' Record'}</th>
               </tr>
@@ -269,6 +276,9 @@ export const PayrollView = () => {
                     <span className="block text-[10px] text-slate-500 font-medium">{pay.location}</span>
                   </td>
                   <td className="font-mono text-xs text-slate-800 font-bold">{pay.payPeriod}</td>
+                  {extraColumns.map(f => (
+                    <td key={f.key} className="text-xs text-slate-700">{formatCustomValue(f, pay.extra?.[f.key])}</td>
+                  ))}
                   <td className="text-xs">
                     <span className={`inline-block px-2 py-0.5 rounded font-bold border ${
                       pay.paymentStatus === 'Paid'
@@ -318,6 +328,19 @@ export const PayrollView = () => {
                   </td>
                 </tr>
               ))}
+              {['manager', 'cfo', 'admin'].includes(userRole) && (
+                <tr>
+                  <td colSpan={10 + extraColumns.length} className="p-0">
+                    <button
+                      type="button"
+                      onClick={openAdd}
+                      className="w-full flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 transition-colors"
+                    >
+                      <Plus className="w-4 h-4" /> Add row
+                    </button>
+                  </td>
+                </tr>
+              )}
             </tbody>
             {rows.length > 0 && (
               <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-extrabold text-slate-900">
@@ -334,7 +357,7 @@ export const PayrollView = () => {
                   <td className="py-3.5 px-4 amount-mono text-base whitespace-nowrap">
                     {formatPKR(rows.reduce((a, p) => a + p.netSalary, 0))}
                   </td>
-                  <td colSpan={4} className="py-3.5 px-4 text-[11px] font-bold text-slate-600">
+                  <td colSpan={4 + extraColumns.length} className="py-3.5 px-4 text-[11px] font-bold text-slate-600">
                     <span className="text-emerald-700">Paid {formatPKR(rows.filter(p => p.paymentStatus === 'Paid').reduce((a, p) => a + p.netSalary, 0))}</span>
                     {' · '}
                     <span className="text-amber-700">Unpaid {formatPKR(rows.filter(p => p.paymentStatus !== 'Paid').reduce((a, p) => a + p.netSalary, 0))}</span>
@@ -523,6 +546,12 @@ export const PayrollView = () => {
                   </select>
                 </div>
               </div>
+
+              <CustomFieldInputs
+                fields={extraColumns}
+                values={formData.extra}
+                onChange={(extra) => setFormData({ ...formData, extra })}
+              />
 
               <div>
                 <label className="text-xs font-bold text-slate-700 uppercase">Remarks</label>

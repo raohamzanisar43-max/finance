@@ -28,6 +28,7 @@ class PayrollEntry(models.Model):
     cheque_date   = models.DateField(null=True, blank=True)
     payment_status = models.CharField(max_length=20, default='Unpaid', choices=[('Unpaid', 'Unpaid'), ('Paid', 'Paid')])
     notes         = models.TextField(blank=True)
+    extra         = models.JSONField(default=dict, blank=True, help_text='Admin-defined custom columns')
     created_by    = models.CharField(max_length=200, default='Finance Staff')
     created_at    = models.DateTimeField(auto_now_add=True)
     updated_at    = models.DateTimeField(auto_now=True)

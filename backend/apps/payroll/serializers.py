@@ -2,6 +2,7 @@
 import re
 
 from rest_framework import serializers
+from apps.customfields.services import CustomValuesField
 from .models import PayrollEntry
 
 
@@ -36,11 +37,13 @@ class PayrollSerializer(serializers.ModelSerializer):
 
 
 class PayrollCreateSerializer(serializers.ModelSerializer):
+    extra = CustomValuesField('payroll')
+
     class Meta:
         model  = PayrollEntry
         fields = ['employee_name', 'designation', 'department', 'location', 'gross_salary', 'allowances',
                   'extra_expenses', 'tax_deducted', 'other_deductions', 'pay_period', 'payee_type',
-                  'payment_date', 'cheque_number', 'cheque_date', 'payment_mode', 'payment_status', 'notes']
+                  'payment_date', 'cheque_number', 'cheque_date', 'payment_mode', 'payment_status', 'notes', 'extra']
 
     def validate_pay_period(self, value):
         return normalize_period(value)

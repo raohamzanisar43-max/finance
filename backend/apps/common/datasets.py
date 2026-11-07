@@ -365,3 +365,7 @@ DATASETS['payroll'].update({
     'infer': {'date': 'payment_date', 'money': 'gross_salary', 'text': 'employee_name', 'text_long': 'employee_name'},
     'infer_money_pick': 'first',
 })
+
+
+for _key, _dataset in DATASETS.items():
+    _dataset['key'] = _key

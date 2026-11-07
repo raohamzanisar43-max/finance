@@ -82,3 +82,12 @@ Each module page has **Import CSV / Excel**. It works with your own spreadsheets
 
 Imports follow the same role rules as manual entry and are recorded in the audit trail.
 Clearing sample data (admin on the server): `python manage.py clear_data --yes`.
+
+## Custom sheet columns (Admin)
+
+Spreadsheets change, so an **Admin** can add extra columns to the **Expenses** and **Payroll** sheets
+(button **Manage Columns**): a heading plus a type (Text, Number, Date, Yes/No) and an optional "required"
+flag. A column then appears in the add/edit form, the table, Excel import (matched by heading, or mapped by
+hand), the downloadable template and the Excel export. Everyone can read the columns and fill them in when
+adding an entry; only an Admin can add, rename, require or archive a column (at most 20 per sheet).
+Archiving hides a column but never deletes its data; restoring brings it back.

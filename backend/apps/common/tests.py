@@ -1233,3 +1233,152 @@ class AdminEditDeletePayrollTests(PortalTestCase):
         self.assertEqual(self.as_role('admin').delete(self.url).status_code, 204)
         self.assertFalse(PayrollEntry.objects.filter(pk=self.entry.pk).exists())
         self.assertTrue(AuditLog.objects.filter(action='Deleted Payroll Entry').exists())
+
+
+class CustomColumnTests(PortalTestCase):
+    """Admin-defined extra columns on the Expenses and Payroll sheets."""
+
+    def add(self, dataset, label, field_type='text', required=False, role='admin'):
+        return self.as_role(role).post('/api/custom-fields/', {
+            'dataset': dataset, 'label': label, 'field_type': field_type, 'required': required}, format='json')
+
+    def expense(self, role='staff', **extra):
+        return self.as_role(role).post('/api/expenses/', {
+            'category': 'Other', 'description': 'Test', 'amount': '100', 'department': 'Finance', **extra}, format='json')
+
+    def test_only_admin_can_add_rename_and_archive_columns_everyone_can_read(self):
+        for role in ('staff', 'manager', 'cfo'):
+            self.assertEqual(self.add('expenses', 'Region', role=role).status_code, 403, role)
+        res = self.add('expenses', 'Region')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual((res.data['key'], res.data['active']), ('region', True))
+        pk = res.data['id']
+        self.assertEqual(self.as_role('manager').patch(f'/api/custom-fields/{pk}/', {'label': 'X'}, format='json').status_code, 403)
+        self.assertEqual(self.as_role('cfo').delete(f'/api/custom-fields/{pk}/').status_code, 403)
+        listed = self.as_role('staff').get('/api/custom-fields/?dataset=expenses')
+        self.assertEqual([f['label'] for f in listed.data], ['Region'])
+        self.assertEqual(self.as_role('admin').patch(f'/api/custom-fields/{pk}/', {'label': 'Zone'}, format='json').data['label'], 'Zone')
+        self.assertTrue(AuditLog.objects.filter(action='Added Column', user_email='admin@test.com').exists())
+
+    def test_column_rules(self):
+        self.add('expenses', 'Region')
+        self.assertEqual(self.add('expenses', 'region').status_code, 400)             # duplicate name (any case)
+        self.assertEqual(self.add('payroll', 'Region').status_code, 201)              # other sheet is independent
+        self.assertEqual(self.add('expenses', '   ').status_code, 400)
+        self.assertEqual(self.add('nonsense', 'X').status_code, 400)
+        self.assertEqual(self.add('expenses', 'X', field_type='emoji').status_code, 400)
+        self.assertEqual(self.add('expenses', '2nd Approver').data['key'], 'c_2nd_approver')
+
+    def test_values_are_saved_validated_and_typed(self):
+        self.add('expenses', 'Region')
+        self.add('expenses', 'Invoice No', 'number')
+        self.add('expenses', 'Due', 'date')
+        self.add('expenses', 'Reimbursable', 'yesno')
+        ok = self.expense(extra={'region': 'North', 'invoice_no': 'Rs 1,250', 'due': '31/12/2026', 'reimbursable': 'y'})
+        self.assertEqual(ok.status_code, 201, ok.data)
+        self.assertEqual(ok.data['extra'], {'region': 'North', 'invoice_no': '1250', 'due': '2026-12-31', 'reimbursable': 'Yes'})
+        bad = self.expense(extra={'invoice_no': 'abc', 'due': 'tomorrow', 'reimbursable': 'maybe', 'ghost': 1})
+        self.assertEqual(bad.status_code, 400)
+        errors = str(bad.data)
+        for needle in ('Invoice No', 'Due', 'Reimbursable', 'ghost'):
+            self.assertIn(needle, errors)
+        self.assertEqual(self.expense().data['extra'], {})                             # columns are optional by default
+
+    def test_required_column_applies_to_new_entries(self):
+        self.add('expenses', 'Region', required=True)
+        self.assertEqual(self.expense().status_code, 400)
+        self.assertEqual(self.expense(extra={'region': ''}).status_code, 400)
+        self.assertEqual(self.expense(extra={'region': 'South'}).status_code, 201)
+
+    def test_admin_edit_merges_values_and_archived_columns_keep_their_data(self):
+        region = self.add('expenses', 'Region').data
+        self.add('expenses', 'Ref')
+        exp = self.expense(extra={'region': 'North', 'ref': 'A1'}).data
+        url = f'/api/expenses/{exp["id"]}/'
+        res = self.as_role('admin').patch(url, {'extra': {'ref': 'B2'}}, format='json')
+        self.assertEqual(res.data['extra'], {'region': 'North', 'ref': 'B2'})          # untouched keys survive
+        self.assertEqual(self.as_role('admin').patch(url, {'extra': {'ref': ''}}, format='json').data['extra'], {'region': 'North'})
+        self.assertEqual(self.as_role('admin').patch(url, {'description': 'Renamed'}, format='json').data['extra'], {'region': 'North'})
+        # Archive the column: hidden from users, stored data kept, writes to it rejected.
+        self.assertEqual(self.as_role('admin').delete(f'/api/custom-fields/{region["id"]}/').status_code, 204)
+        self.assertEqual(self.as_role('staff').get('/api/custom-fields/?dataset=expenses').data[0]['label'], 'Ref')
+        self.assertEqual(self.as_role('admin').get('/api/custom-fields/?dataset=expenses&all=1').data[0]['active'], False)
+        self.assertEqual(Expense.objects.get(pk=exp['id']).extra['region'], 'North')
+        self.assertEqual(self.expense(extra={'region': 'X'}).status_code, 400)
+        self.as_role('admin').patch(f'/api/custom-fields/{region["id"]}/', {'active': True}, format='json')
+        self.assertEqual(self.as_role('staff').get(f'/api/expenses/{exp["id"]}/').data['extra']['region'], 'North')
+
+    def test_payroll_columns(self):
+        self.add('payroll', 'Bonus Reason')
+        res = self.as_role('manager').post('/api/payroll/', {
+            'employee_name': 'A', 'designation': 'D', 'department': 'X', 'gross_salary': '1000',
+            'pay_period': '2026-09', 'extra': {'bonus_reason': 'Eid'}}, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(PayrollEntry.objects.get().extra, {'bonus_reason': 'Eid'})
+
+    def test_excel_import_maps_custom_columns_by_heading_and_by_hand(self):
+        import io, json
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import Workbook
+        self.add('expenses', 'Region')
+        self.add('expenses', 'Cost Centre Code', 'number')
+        wb = Workbook()
+        ws = wb.active
+        ws.append(['Particulars', 'Amount', 'Region', 'Cost Centre Code', 'Mystery'])
+        ws.append(['Tea', 100, 'North', 42, 'zz'])
+        buf = io.BytesIO()
+        wb.save(buf)
+
+        def up(**fields):
+            return self.as_role('staff').post('/api/import/expenses/', {
+                'file': SimpleUploadedFile('a.xlsx', buf.getvalue()), **fields}, format='multipart')
+
+        analysis = self.as_role('staff').post(
+            '/api/import/expenses/analyze/', {'file': SimpleUploadedFile('a.xlsx', buf.getvalue())}, format='multipart')
+        fields = {f['key']: f for f in analysis.data['fields']}
+        self.assertEqual((fields['cf_region']['label'], fields['cf_region']['helper']), ('Region', False))
+        cols = {c['header']: c['field'] for c in analysis.data['sheets'][0]['columns']}
+        self.assertEqual((cols['Region'], cols['Cost Centre Code'], cols['Mystery']), ('cf_region', 'cf_cost_centre_code', ''))
+        self.assertEqual(up().status_code, 201)
+        self.assertEqual(Expense.objects.get().extra, {'region': 'North', 'cost_centre_code': '42'})
+        # A bad value in a custom column is reported per row, with the column's name.
+        Expense.objects.all().delete()
+        wb2 = Workbook()
+        w2 = wb2.active
+        w2.append(['Particulars', 'Amount', 'Cost Centre Code'])
+        w2.append(['Tea', 100, 'not a number'])
+        buf2 = io.BytesIO()
+        wb2.save(buf2)
+        bad = self.as_role('staff').post('/api/import/expenses/', {
+            'file': SimpleUploadedFile('b.xlsx', buf2.getvalue())}, format='multipart')
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn('Cost Centre Code', str(bad.data['row_errors'][0]['errors']))
+        # Manual mapping of an unrecognised column onto the custom column.
+        self.assertEqual(up(mapping=json.dumps({'Sheet': {'columns': {'4': 'cf_region'}}})).status_code, 201)
+        self.assertEqual(Expense.objects.get().extra['region'], 'zz')
+
+    def test_template_and_export_include_custom_columns(self):
+        import io
+        from openpyxl import load_workbook
+        self.add('expenses', 'Region', required=False)
+        self.add('payroll', 'Grade')
+        template = self.as_role('staff').get('/api/import/expenses/template/?as=csv')
+        self.assertIn(b'Region', template.content)
+        exp = self.expense(extra={'region': 'North'}).data
+        res = self.as_role('staff').get('/api/export/expenses/')
+        ws = load_workbook(io.BytesIO(res.content)).active
+        headers = [c.value for c in ws[3]]
+        self.assertEqual(headers[-1], 'Region')
+        self.assertEqual(ws.cell(row=4, column=len(headers)).value, 'North')
+        PayrollEntry.objects.create(employee_name='A', designation='D', department='X', gross_salary=Decimal('10'),
+                                    pay_period='September 2026', extra={'grade': 'G7'})
+        res = self.as_role('cfo').get('/api/export/payroll/?period=September 2026')
+        ws = load_workbook(io.BytesIO(res.content)).active
+        self.assertEqual([c.value for c in ws[3]][-1], 'Grade')
+        self.assertEqual(ws.cell(row=4, column=ws.max_column).value, 'G7')
+        self.assertTrue(exp['id'])
+
+    def test_unauthenticated_access_is_rejected(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get('/api/custom-fields/').status_code, 401)
+        self.assertEqual(self.client.post('/api/custom-fields/', {}, format='json').status_code, 401)

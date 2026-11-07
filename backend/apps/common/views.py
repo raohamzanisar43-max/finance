@@ -14,6 +14,8 @@ from apps.audit.helpers import log_action
 
 from .datasets import DATASETS
 from .helpers import get_role
+from apps.customfields.services import active_fields
+
 from .exports import EXPORTERS
 from .importer import ImportFileError, ImportValidationError, analyze, run_import
 from .xlsx import build_workbook
@@ -53,10 +55,19 @@ class _ImportBase(APIView):
         return dataset, None
 
 
+def _template_table(dataset):
+    """Template headings and example rows, with the admin-defined columns appended."""
+    labels = [f.label for f in active_fields(dataset.get('key'))]
+    headers = list(dataset['headers']) + labels
+    examples = [list(row) + [''] * len(labels) for row in dataset['examples']]
+    return headers, examples
+
+
 def _build_xlsx(dataset):
     """An Excel template laid out like the real registers (banner, styled header, Grand Total)."""
+    headers, examples = _template_table(dataset)
     return build_workbook(
-        dataset['headers'], dataset['examples'],
+        headers, examples,
         title=dataset.get('title'), subtitle=dataset.get('subtitle'),
         sum_columns=dataset.get('sum_columns', ()), label_column=dataset.get('label_column', 1),
         info_line=dataset.get('info_line', False), sheet_name='Template',
@@ -73,8 +84,9 @@ class ImportTemplateView(_ImportBase):
         if request.query_params.get('as', 'xlsx') == 'csv':
             buffer = io.StringIO()
             writer = csv.writer(buffer)
-            writer.writerow(dataset['headers'])
-            writer.writerows(dataset['examples'])
+            headers, examples = _template_table(dataset)
+            writer.writerow(headers)
+            writer.writerows(examples)
             # BOM so Excel opens the UTF-8 file correctly.
             response = HttpResponse('﻿' + buffer.getvalue(), content_type='text/csv; charset=utf-8')
             response['Content-Disposition'] = f'attachment; filename="{dataset_key}-template.csv"'

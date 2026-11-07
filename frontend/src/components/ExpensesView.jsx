@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
 import { ConfirmDialog } from './ConfirmDialog';
+import { CustomFieldInputs, ManageColumnsButton, formatCustomValue } from './CustomFields';
 import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { ExportButton } from './ExportButton';
 import { attachmentsAPI } from '../services/api';
@@ -55,8 +56,10 @@ export const ExpensesView = () => {
     rejectExpense,
     updateExpense,
     deleteExpense,
+    customFields,
     notify
   } = useFinance();
+  const extraColumns = customFields.expenses;
   const isAdmin = userRole === 'admin';
   const [proofCounts, reloadProofs] = useAttachmentCounts('expense');
 
@@ -91,7 +94,8 @@ export const ExpensesView = () => {
     location: locations[0] || 'Islamabad',
     project: '',
     receipt: '',
-    receiptFile: null
+    receiptFile: null,
+    extra: {}
   });
   const [formData, setFormData] = useState(emptyForm);
 
@@ -134,6 +138,7 @@ export const ExpensesView = () => {
       department: exp.department,
       location: exp.location || '',
       project: exp.project || '',
+      extra: { ...(exp.extra || {}) },
     });
     setIsModalOpen(true);
   };
@@ -228,6 +233,7 @@ export const ExpensesView = () => {
         <div className="flex flex-wrap items-center gap-2">
           <ImportButton dataset="expenses" label="Expenses" />
         <ExportButton dataset="expenses" period={filterMonth === 'All' ? '' : filterMonth} />
+          {isAdmin && <ManageColumnsButton dataset="expenses" label="Expenses" />}
           <Button
           onClick={openAdd}
           variant="primary"
@@ -308,6 +314,7 @@ export const ExpensesView = () => {
               <TableHeader>Qty × Unit Price</TableHeader>
               <TableHeader>Total Amount</TableHeader>
               <TableHeader>Payment</TableHeader>
+              {extraColumns.map(f => <TableHeader key={f.key}>{f.label}</TableHeader>)}
               <TableHeader>Dept & Location</TableHeader>
               <TableHeader>Project</TableHeader>
               <TableHeader>Receipt</TableHeader>
@@ -318,7 +325,7 @@ export const ExpensesView = () => {
           <TableBody>
             {filteredExpenses.length === 0 ? (
               <TableRow hover={false}>
-                <TableCell colSpan={11} className="p-0">
+                <TableCell colSpan={11 + extraColumns.length} className="p-0">
                   <EmptyState
                     icon={FileText}
                     title="No expense records found"
@@ -375,6 +382,9 @@ export const ExpensesView = () => {
                       {exp.approvedBy && <p className="text-slate-500">Appr: {exp.approvedBy}</p>}
                     </div>
                   </TableCell>
+                  {extraColumns.map(f => (
+                    <TableCell key={f.key} className="text-xs text-slate-700">{formatCustomValue(f, exp.extra?.[f.key])}</TableCell>
+                  ))}
                   <TableCell>
                     <div className="text-xs text-slate-700">
                       <p className="font-bold">{exp.department}</p>
@@ -469,6 +479,17 @@ export const ExpensesView = () => {
                 </TableRow>
               ))
             )}
+            <TableRow hover={false}>
+              <TableCell colSpan={11 + extraColumns.length} className="p-0">
+                <button
+                  type="button"
+                  onClick={openAdd}
+                  className="w-full flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 transition-colors"
+                >
+                  <Plus className="w-4 h-4" /> Add row
+                </button>
+              </TableCell>
+            </TableRow>
           </TableBody>
           {filteredExpenses.length > 0 && (
             <TableFooter>
@@ -479,7 +500,7 @@ export const ExpensesView = () => {
                 <td className="py-3.5 px-4 font-mono text-base whitespace-nowrap">
                   {formatPKR(sumBy(filteredExpenses))}
                 </td>
-                <td colSpan={6} className="py-3.5 px-4 text-[11px] font-bold text-slate-600">
+                <td colSpan={6 + extraColumns.length} className="py-3.5 px-4 text-[11px] font-bold text-slate-600">
                   <span className="text-emerald-700">Approved {formatPKR(sumBy(filteredExpenses, e => e.status === 'Approved'))}</span>
                   {' · '}
                   <span className="text-amber-700">Pending {formatPKR(sumBy(filteredExpenses, e => e.status === 'Pending'))}</span>
@@ -642,6 +663,12 @@ export const ExpensesView = () => {
               {projects.map(p => <option key={p.id} value={p.name}>{p.name}</option>)}
             </Select>
           </div>
+
+          <CustomFieldInputs
+            fields={extraColumns}
+            values={formData.extra}
+            onChange={(extra) => setFormData({ ...formData, extra })}
+          />
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 tracking-wide mb-1.5">

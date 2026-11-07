@@ -5,6 +5,7 @@ Each exporter returns (headers, rows, options) for `xlsx.build_workbook`.
 """
 import datetime
 
+from apps.customfields.services import active_fields
 from apps.expenses.models import Expense
 from apps.payroll.models import PayrollEntry
 
@@ -23,12 +24,36 @@ def _num_always(value):
     return float(value or 0)
 
 
+def _custom_cells(dataset, records):
+    """Headers and per-record values of the admin-defined columns (numbers stay numbers in Excel)."""
+    fields = active_fields(dataset)
+
+    def cell(field, record):
+        value = (record.extra or {}).get(field.key)
+        if value in (None, ''):
+            return None
+        if field.field_type == 'number':
+            try:
+                return float(value)
+            except ValueError:
+                return value
+        if field.field_type == 'date':
+            try:
+                return datetime.date.fromisoformat(value)
+            except ValueError:
+                return value
+        return value
+
+    return [f.label for f in fields], [[cell(f, r) for f in fields] for r in records]
+
+
 def payroll_export(period=None):
     qs = PayrollEntry.objects.all().order_by('payment_date', 'employee_name', 'id')
     if period:
         qs = qs.filter(pay_period__iexact=period)
+    records = list(qs)
     rows = []
-    for e in qs:
+    for e in records:
         basic, conveyance = float(e.gross_salary), float(e.allowances or 0)
         rows.append([
             e.payment_date, e.employee_name, e.cheque_number, e.cheque_date,
@@ -38,6 +63,8 @@ def payroll_export(period=None):
             _num(e.tax_deducted), _num_always(e.net_salary),
             e.designation, e.department, e.location, e.payment_mode, e.payment_status, e.notes,
         ])
+    labels, extras = _custom_cells('payroll', records)
+    rows = [row + extra for row, extra in zip(rows, extras)]
     options = {
         'title': 'ACKNOWLEDGEMENT SALARY SHEET',
         'subtitle': f'Month of {period}' if period else 'All Periods',
@@ -45,7 +72,7 @@ def payroll_export(period=None):
         'label_column': 1,
         'sheet_name': 'Salary Sheet',
     }
-    return PAYROLL_HEADERS, rows, options
+    return list(PAYROLL_HEADERS) + labels, rows, options
 
 
 def expense_export(period=None):
@@ -59,8 +86,9 @@ def expense_export(period=None):
             label = datetime.date(year, month, 1).strftime('%B %Y')
         except ValueError:
             pass
+    records = list(qs)
     rows = []
-    for number, e in enumerate(qs, start=1):
+    for number, e in enumerate(records, start=1):
         rows.append([
             number, e.expense_date, e.category, e.description,
             float(e.quantity) if e.quantity is not None else None, e.unit,
@@ -68,6 +96,8 @@ def expense_export(period=None):
             e.paid_by, e.requested_by, e.approved_by, e.payment_mode, e.non_payment_mode, e.notes,
             e.department, e.project,
         ])
+    labels, extras = _custom_cells('expenses', records)
+    rows = [row + extra for row, extra in zip(rows, extras)]
     options = {
         'title': 'STATIONERY ITEMS & EXTRA EXPENSES REGISTER',
         'subtitle': f'Month: {label}',
@@ -75,7 +105,7 @@ def expense_export(period=None):
         'label_column': 3,
         'sheet_name': 'Expenses',
     }
-    return EXPENSE_HEADERS, rows, options
+    return list(EXPENSE_HEADERS) + labels, rows, options
 
 
 EXPORTERS = {

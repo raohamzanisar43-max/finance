@@ -48,6 +48,7 @@ class Expense(models.Model):
     approved_by      = models.CharField(max_length=200, blank=True)
     payment_mode     = models.CharField(max_length=50, blank=True)
     non_payment_mode = models.CharField(max_length=50, blank=True, help_text='e.g. Not Paid')
+    extra            = models.JSONField(default=dict, blank=True, help_text='Admin-defined custom columns')
     receipt          = models.TextField(blank=True, help_text='Base64 or URL of receipt image')
     notes            = models.TextField(blank=True)
 

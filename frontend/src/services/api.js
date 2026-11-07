@@ -267,6 +267,15 @@ export const attachmentsAPI = {
   },
 };
 
+// ─── Custom sheet columns (Admin-defined) ──────────────────────────────────
+export const customFieldsAPI = {
+  list:   (dataset = '', all = false) =>
+    apiFetch(`custom-fields/?${[dataset && `dataset=${dataset}`, all && 'all=1'].filter(Boolean).join('&')}`),
+  create: (data)     => apiFetch('custom-fields/', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id, data) => apiFetch(`custom-fields/${id}/`, { method: 'PATCH', body: JSON.stringify(data) }),
+  remove: (id)       => apiFetch(`custom-fields/${id}/`, { method: 'DELETE' }),
+};
+
 // ─── Excel export ──────────────────────────────────────────────────────────
 export const exportAPI = {
   download: (dataset, period = '') =>

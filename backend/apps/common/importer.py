@@ -20,6 +20,8 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from rest_framework import serializers
 
+from apps.customfields.services import active_fields
+
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 1000
 MAX_ERRORS_REPORTED = 50
@@ -215,7 +217,10 @@ def _clean_value(field, value):
 def _format_errors(errors):
     out = {}
     for field, messages in errors.items():
-        if isinstance(messages, (list, tuple)):
+        if isinstance(messages, dict):                  # custom columns: {column label: message}
+            out[field] = '; '.join(f'{k}: {" ".join(map(str, v)) if isinstance(v, (list, tuple)) else v}'
+                                   for k, v in messages.items())
+        elif isinstance(messages, (list, tuple)):
             out[field] = ' '.join(str(m) for m in messages)
         else:
             out[field] = str(messages)
@@ -230,6 +235,31 @@ def _is_summary_row(cells, payload, key_field):
     return any(TOTAL_ANYWHERE.search(c) for c in cells)
 
 
+def with_custom_fields(dataset):
+    """A copy of the dataset whose admin-defined columns can be mapped, imported and are matched by heading."""
+    fields = active_fields(dataset.get('key'))
+    if not fields:
+        return dataset
+    merged = dict(dataset)
+    aliases = dict(dataset.get('aliases', {}))
+    for f in fields:                      # built-in headings win over a custom column with the same name
+        aliases.setdefault(_header_key(f.label), f'cf_{f.key}')
+        aliases.setdefault(f.key, f'cf_{f.key}')
+    merged['aliases'] = aliases
+    merged['carry'] = list(dataset.get('carry', ())) + [f'cf_{f.key}' for f in fields]
+    merged['custom_labels'] = {f'cf_{f.key}': f.label for f in fields}
+    inner = dataset.get('prepare')
+
+    def prepare(payload):
+        extra = {k[3:]: payload.pop(k) for k in list(payload) if k.startswith('cf_')}
+        if extra:
+            payload['extra'] = extra
+        return inner(payload) if inner else payload
+
+    merged['prepare'] = prepare
+    return merged
+
+
 def _dataset_parts(dataset):
     probe = dataset['serializer']()
     writable = {name: f for name, f in probe.fields.items() if not f.read_only}
@@ -241,7 +271,7 @@ def _dataset_parts(dataset):
 def field_catalog(dataset, user=None):
     """Fields a column can be mapped to, with friendly labels and which are required."""
     writable, carry, _ = _dataset_parts(dataset)
-    labels = {}
+    labels = dict(dataset.get('custom_labels', {}))
     for header, column in zip(dataset.get('headers', []), dataset.get('columns', [])):
         if column and header:
             labels[column] = re.sub(r'\s*\(PKR\)\s*$', '', header)
@@ -258,7 +288,7 @@ def field_catalog(dataset, user=None):
             'label': labels.get(name) or name.lstrip('_').replace('_', ' ').title(),
             'required': bool(required),
             'fallback': fallbacks.get(name),
-            'helper': name in carry,
+            'helper': name.startswith('_'),
         })
     return fields
 
@@ -303,6 +333,7 @@ def analyze(dataset, upload, user):
     anything. Returns the field catalogue plus, per sheet, the detected header row, every column
     with sample values and a suggested field (auto = recognised heading, guess = from the data).
     """
+    dataset = with_custom_fields(dataset)
     writable, carry, known = _dataset_parts(dataset)
     aliases = dataset.get('aliases', {})
     matcher = _Matcher(known, aliases)
@@ -369,6 +400,7 @@ def run_import(dataset, upload, request_user, request_role, options=None, mappin
     """
     options = options or {}
     mapping = mapping or {}
+    dataset = with_custom_fields(dataset)
     serializer_class = dataset['serializer']
     aliases = dataset.get('aliases', {})
     defaults_fn = dataset.get('defaults')

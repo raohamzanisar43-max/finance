@@ -12,6 +12,7 @@ import {
   projectsAPI,
   budgetingAPI,
   auditAPI,
+  customFieldsAPI,
 } from '../services/api';
 
 const FinanceContext = createContext(null);
@@ -51,6 +52,7 @@ const normalizeExpense = (e) => ({
   approvedBy:      e.approved_by || '',
   paymentMode:     e.payment_mode || '',
   nonPaymentMode:  e.non_payment_mode || '',
+  extra:           e.extra || {},   // admin-defined custom columns
   _pk:             e.id,  // Django PK for API calls
 });
 
@@ -122,6 +124,7 @@ const normalizePayroll = (p) => {
     chequeDate:     p.cheque_date || '',
     extraExpenses:  Number(p.extra_expenses || 0),
     notes:          p.notes || '',
+    extra:          p.extra || {},
     _pk:            p.id,
   };
 };
@@ -177,6 +180,7 @@ const expensePayload = (data, forEdit = false) => {
     location:    data.location || '',
     project:     data.project || '',
     notes:       data.notes || '',
+    extra:       data.extra || {},
     unit:        data.unit || '',
     paid_by:     data.paidBy || '',
     requested_by: data.requestedBy || '',
@@ -213,6 +217,7 @@ const payrollPayload = (data, forEdit = false) => ({
   ...(data.paymentDate || forEdit ? { payment_date: data.paymentDate || null } : {}),
   ...(data.chequeDate || forEdit ? { cheque_date: data.chequeDate || null } : {}),
   notes:         data.notes || '',
+  extra:         data.extra || {},
 });
 
 const fmtMoney = (n) => `${formatPKR(Number(n))}`;
@@ -246,6 +251,21 @@ export const FinanceProvider = ({ children }) => {
   const [clientInvoices,  setClientInvoices]  = useState([]);
   const [budgets,         setBudgets]         = useState([]);
   const [auditLogs,       setAuditLogs]       = useState([]);
+  const [customFields,    setCustomFields]    = useState({ expenses: [], payroll: [] });
+
+  const reloadCustomFields = useCallback(async () => {
+    try {
+      const list = await customFieldsAPI.list();
+      setCustomFields({
+        expenses: list.filter(f => f.dataset === 'expenses'),
+        payroll:  list.filter(f => f.dataset === 'payroll'),
+      });
+    } catch {
+      /* columns are optional; the sheets still work without them */
+    }
+  }, []);
+
+  useEffect(() => { reloadCustomFields(); }, [reloadCustomFields]);
 
   // ── Fetch helpers ─────────────────────────────────────────────────────────
   const unwrap = (result) =>
@@ -543,6 +563,8 @@ export const FinanceProvider = ({ children }) => {
       isLoading,
       loadError,
       refreshData: fetchAll,
+      customFields,
+      reloadCustomFields,
       userRole,
       toasts,
       dismissToast,
