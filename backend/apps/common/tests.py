@@ -1382,3 +1382,28 @@ class CustomColumnTests(PortalTestCase):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get('/api/custom-fields/').status_code, 401)
         self.assertEqual(self.client.post('/api/custom-fields/', {}, format='json').status_code, 401)
+
+
+class ApprovalFreeEntryTests(PortalTestCase):
+    def add(self, role):
+        return self.as_role(role).post('/api/expenses/', {
+            'category': 'Other', 'description': f'by {role}', 'amount': '100', 'department': 'Finance'}, format='json')
+
+    def test_cfo_and_admin_entries_need_no_approval(self):
+        for role in ('cfo', 'admin'):
+            res = self.add(role)
+            self.assertEqual(res.status_code, 201, res.data)
+            self.assertEqual((res.data['status'], res.data['manager_approval'], res.data['cfo_approval']),
+                             ('Approved', 'Approved', 'Approved'), role)
+            self.assertEqual(res.data['created_by'], f'{role}@test.com')
+        self.assertTrue(AuditLog.objects.filter(action='Created Expense', detail__contains='approved on entry').exists())
+
+    def test_staff_and_manager_entries_still_go_through_approval(self):
+        for role in ('staff', 'manager'):
+            self.assertEqual(self.add(role).data['status'], 'Pending', role)
+
+    def test_a_client_cannot_force_approval_for_itself(self):
+        res = self.as_role('staff').post('/api/expenses/', {
+            'category': 'Other', 'description': 'x', 'amount': '1', 'department': 'Finance',
+            'status': 'Approved', 'cfo_approval': 'Approved'}, format='json')
+        self.assertEqual(res.data['status'], 'Pending')

@@ -342,7 +342,7 @@ export const FinanceProvider = ({ children }) => {
     const result = await expensesAPI.create(expensePayload(data));
     setExpenses(prev => [normalizeExpense(result), ...prev]);
     return result;
-  }, 'Expense submitted for approval'), [guard]);
+  }, ['cfo', 'admin'].includes(userRole) ? 'Expense added (approved)' : 'Expense submitted for approval'), [guard, userRole]);
 
   // Admin only (enforced by the server too).
   const updateExpense = useCallback((id, data) => guard(async () => {

@@ -52,12 +52,14 @@ class ExpenseListCreateView(generics.ListCreateAPIView):
         return ExpenseCreateSerializer if self.request.method == 'POST' else ExpenseSerializer
 
     def perform_create(self, serializer):
-        expense = serializer.save(
-            created_by=self.request.user.email,
-            created_by_role=get_role(self.request),
-        )
+        role = get_role(self.request)
+        # A CFO or Admin is the approving authority, so an expense they add needs no further approval.
+        auto = role in ('cfo', 'admin')
+        approved = {'status': 'Approved', 'manager_approval': 'Approved', 'cfo_approval': 'Approved'} if auto else {}
+        expense = serializer.save(created_by=self.request.user.email, created_by_role=role, **approved)
         log_action(self.request, 'Created Expense',
-                   f'Logged expense {expense.ref_id} for {expense.category} (Rs {expense.amount:,.2f})')
+                   f'Logged expense {expense.ref_id} for {expense.category} (Rs {expense.amount:,.2f})'
+                   + (' — approved on entry' if auto else ''))
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

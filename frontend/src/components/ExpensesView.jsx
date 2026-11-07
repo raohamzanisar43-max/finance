@@ -522,7 +522,9 @@ export const ExpensesView = () => {
         title={editingId ? `Edit Expense ${editingId}` : 'Log Expense Record (Finance Staff)'}
         description={editingId
           ? 'Administrator edit. Approval status is not changed by editing.'
-          : 'Submit a new verified business expense for Manager & CFO approval.'}
+          : ['cfo', 'admin'].includes(userRole)
+            ? 'Expenses you add are approved immediately.'
+            : 'Submit a new verified business expense for Manager & CFO approval.'}
         size="lg"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -696,7 +698,7 @@ export const ExpensesView = () => {
               variant="primary"
               size="sm"
             >
-              {editingId ? 'Save Changes' : 'Submit for Approval'}
+              {editingId ? 'Save Changes' : ['cfo', 'admin'].includes(userRole) ? 'Add Expense' : 'Submit for Approval'}
             </Button>
           </div>
         </form>
