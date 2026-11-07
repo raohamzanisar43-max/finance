@@ -519,7 +519,7 @@ export const ExpensesView = () => {
       <Modal
         isOpen={isModalOpen}
         onClose={closeModal}
-        title={editingId ? `Edit Expense ${editingId}` : 'Log Expense Record (Finance Staff)'}
+        title={editingId ? `Edit Expense ${editingId}` : 'Add Expense Record'}
         description={editingId
           ? 'Administrator edit. Approval status is not changed by editing.'
           : ['cfo', 'admin'].includes(userRole)

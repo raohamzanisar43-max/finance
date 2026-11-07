@@ -50,7 +50,7 @@ export const Input = forwardRef(
               focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500
               disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed
               ${Icon ? 'pl-9' : ''}
-              ${prefix ? 'pl-7' : ''}
+              ${prefix ? (String(prefix).length > 1 ? 'pl-10' : 'pl-7') : ''}
               ${suffix ? 'pr-8' : ''}
               ${error ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20' : 'border-slate-300 hover:border-slate-400'}
               ${className}
