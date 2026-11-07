@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
+import { ConfirmDialog } from './ConfirmDialog';
 import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { ExportButton } from './ExportButton';
 import { attachmentsAPI } from '../services/api';
@@ -12,6 +13,8 @@ import {
   XCircle,
   Eye,
   Paperclip,
+  Pencil,
+  Trash2,
   FileText,
   Building,
   MapPin,
@@ -50,8 +53,11 @@ export const ExpensesView = () => {
     addExpense,
     approveExpense,
     rejectExpense,
+    updateExpense,
+    deleteExpense,
     notify
   } = useFinance();
+  const isAdmin = userRole === 'admin';
   const [proofCounts, reloadProofs] = useAttachmentCounts('expense');
 
   const [filterCategory, setFilterCategory] = useState('All');
@@ -61,6 +67,9 @@ export const ExpensesView = () => {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);      // expense being edited (admin)
+  const [deleting, setDeleting] = useState(null);        // expense awaiting delete confirmation
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState(null);
 
   const today = () => new Date().toISOString().split('T')[0];
@@ -99,6 +108,48 @@ export const ExpensesView = () => {
     });
   };
 
+  const openAdd = () => {
+    setEditingId(null);
+    setFormData(emptyForm());
+    setIsModalOpen(true);
+  };
+
+  const openEdit = (exp) => {
+    setEditingId(exp.id);
+    setFormData({
+      ...emptyForm(),
+      expenseDate: exp.expenseDate || today(),
+      category: exp.category,
+      description: exp.description,
+      quantity: exp.quantity ?? '',
+      unit: exp.unit || '',
+      unitPrice: exp.unitPrice ?? '',
+      amount: exp.amount,
+      paidBy: exp.paidBy,
+      requestedBy: exp.requestedBy,
+      approvedBy: exp.approvedBy,
+      paymentMode: exp.paymentMode,
+      nonPaymentMode: exp.nonPaymentMode,
+      notes: exp.notes || '',
+      department: exp.department,
+      location: exp.location || '',
+      project: exp.project || '',
+    });
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditingId(null);
+  };
+
+  const confirmDelete = async () => {
+    setDeleteBusy(true);
+    const ok = await deleteExpense(deleting.id);
+    setDeleteBusy(false);
+    if (ok) setDeleting(null);
+  };
+
   const handleReceiptUpload = (e) => {
     setFormData(prev => ({ ...prev, receiptFile: e.target.files[0] || null }));
   };
@@ -111,6 +162,21 @@ export const ExpensesView = () => {
     }
     // Keep the form open (and the data typed in) if the server rejects it.
     const { receiptFile, ...expenseData } = formData;
+    if (editingId) {
+      const updated = await updateExpense(editingId, { ...expenseData, amount: Number(formData.amount) });
+      if (!updated) return;
+      if (receiptFile) {
+        try {
+          await attachmentsAPI.upload({ recordType: 'expense', recordId: updated.id, kind: 'Receipt', file: receiptFile });
+          reloadProofs();
+        } catch (err) {
+          notify('error', `Expense updated, but the receipt was not uploaded: ${err.message}`);
+        }
+      }
+      closeModal();
+      setFormData(emptyForm());
+      return;
+    }
     const saved = await addExpense({ ...expenseData, amount: Number(formData.amount), receipt: '' });
     if (!saved) return;
     // The receipt is stored as a private document on the new expense (not inside the row).
@@ -122,7 +188,7 @@ export const ExpensesView = () => {
         notify('error', `Expense saved, but the receipt was not uploaded: ${err.message}`);
       }
     }
-    setIsModalOpen(false);
+    closeModal();
     setFormData(emptyForm());
   };
 
@@ -163,7 +229,7 @@ export const ExpensesView = () => {
           <ImportButton dataset="expenses" label="Expenses" />
         <ExportButton dataset="expenses" period={filterMonth === 'All' ? '' : filterMonth} />
           <Button
-          onClick={() => setIsModalOpen(true)}
+          onClick={openAdd}
           variant="primary"
           size="sm"
           icon={Plus}
@@ -373,8 +439,30 @@ export const ExpensesView = () => {
                           </Button>
                         </>
                       )}
-                      {exp.status !== 'Pending' && (
+                      {exp.status !== 'Pending' && !isAdmin && (
                         <span className="text-[11px] text-slate-400 italic">No action</span>
+                      )}
+                      {isAdmin && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(exp)}
+                            title="Edit expense"
+                            aria-label={`Edit ${exp.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:border-emerald-300 hover:text-emerald-700 transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleting(exp)}
+                            title="Delete expense"
+                            aria-label={`Delete ${exp.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-white text-[11px] font-bold text-rose-600 hover:bg-rose-50 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
+                          </button>
+                        </>
                       )}
                     </div>
                   </TableCell>
@@ -409,9 +497,11 @@ export const ExpensesView = () => {
       {/* Log Expense Modal */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Log Expense Record (Finance Staff)"
-        description="Submit a new verified business expense for Manager & CFO approval."
+        onClose={closeModal}
+        title={editingId ? `Edit Expense ${editingId}` : 'Log Expense Record (Finance Staff)'}
+        description={editingId
+          ? 'Administrator edit. Approval status is not changed by editing.'
+          : 'Submit a new verified business expense for Manager & CFO approval.'}
         size="lg"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -570,7 +660,7 @@ export const ExpensesView = () => {
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => setIsModalOpen(false)}
+              onClick={closeModal}
             >
               Cancel
             </Button>
@@ -579,11 +669,25 @@ export const ExpensesView = () => {
               variant="primary"
               size="sm"
             >
-              Submit for Approval
+              {editingId ? 'Save Changes' : 'Submit for Approval'}
             </Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleting)}
+        title="Delete expense?"
+        message={deleting && (
+          <>
+            <p><strong>{deleting.id}</strong> · {deleting.description} · {formatPKR(deleting.amount)}</p>
+            <p>This permanently removes the expense. Attached documents stay in the system. This cannot be undone.</p>
+          </>
+        )}
+        busy={deleteBusy}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
 
       {/* Receipt Viewer Modal */}
       <Modal

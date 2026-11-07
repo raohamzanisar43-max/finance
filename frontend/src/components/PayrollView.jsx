@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
+import { ConfirmDialog } from './ConfirmDialog';
 import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { ExportButton } from './ExportButton';
 import { formatPKR } from '../utils/currency';
@@ -12,6 +13,8 @@ import {
   MapPin,
   CheckCircle2,
   Printer,
+  Pencil,
+  Trash2,
   X
 } from 'lucide-react';
 
@@ -23,10 +26,15 @@ export const PayrollView = () => {
     addPayrollEntry,
     userRole,
     markPayrollPaid,
+    updatePayrollEntry,
+    deletePayrollEntry,
     totalPayrollSpend
   } = useFinance();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);      // salary entry being edited (admin)
+  const [deleting, setDeleting] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [selectedPayslip, setSelectedPayslip] = useState(null);
 
   const emptyForm = () => ({
@@ -63,6 +71,55 @@ export const PayrollView = () => {
   const [proofCounts, reloadProofs] = useAttachmentCounts('payroll', canSeeProofs);
   const monthLabel = month === 'All' ? 'All months' : month;
 
+  const isAdmin = userRole === 'admin';
+
+  const monthValue = (label) => {                 // "September 2026" -> "2026-09" for <input type="month">
+    const d = new Date(`${label} 1`);
+    return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  };
+
+  const openAdd = () => {
+    setEditingId(null);
+    setFormData(emptyForm());
+    setIsModalOpen(true);
+  };
+
+  const openEdit = (pay) => {
+    setEditingId(pay.id);
+    setFormData({
+      employeeName: pay.employeeName,
+      designation: pay.designation,
+      department: pay.department,
+      location: pay.location,
+      payPeriod: monthValue(pay.payPeriod),
+      basicSalary: pay.basicSalary,
+      allowances: pay.allowances || '',
+      taxDeducted: pay.taxDeducted || '',
+      otherDeductions: pay.otherDeductions || '',
+      paymentMode: pay.paymentMode,
+      paymentStatus: pay.paymentStatus,
+      payeeType: pay.payeeType,
+      paymentDate: pay.paymentDate,
+      chequeNumber: pay.chequeNumber,
+      chequeDate: pay.chequeDate,
+      extraExpenses: pay.extraExpenses || '',
+      notes: pay.notes,
+    });
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditingId(null);
+  };
+
+  const confirmDelete = async () => {
+    setDeleteBusy(true);
+    const ok = await deletePayrollEntry(deleting.id);
+    setDeleteBusy(false);
+    if (ok) setDeleting(null);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.employeeName || !formData.basicSalary) {
@@ -70,12 +127,10 @@ export const PayrollView = () => {
       return;
     }
     // Keep the form open (and the data typed in) if the server rejects it.
-    const saved = await addPayrollEntry({
-      ...formData,
-      basicSalary: Number(formData.basicSalary)
-    });
+    const payload = { ...formData, basicSalary: Number(formData.basicSalary) };
+    const saved = editingId ? await updatePayrollEntry(editingId, payload) : await addPayrollEntry(payload);
     if (!saved) return;
-    setIsModalOpen(false);
+    closeModal();
     setFormData(emptyForm());
   };
 
@@ -105,7 +160,7 @@ export const PayrollView = () => {
               <ImportButton dataset="payroll" label="Payroll Entries" />
                   <ExportButton dataset="payroll" period={month === 'All' ? '' : month} />
               <button
-              onClick={() => setIsModalOpen(true)}
+              onClick={openAdd}
               className="btn btn-primary text-xs shadow-sm"
             >
               <Plus className="w-4 h-4" />
@@ -163,7 +218,7 @@ export const PayrollView = () => {
                 <th>Department</th>
                 <th>Month</th>
                 <th>Payment</th>
-                <th>Payslip Record</th>
+                <th>Payslip{isAdmin ? ' / Actions' : ' Record'}</th>
               </tr>
             </thead>
             <tbody>
@@ -238,6 +293,28 @@ export const PayrollView = () => {
                       <FileText className="w-3.5 h-3.5" />
                       View Payslip
                     </button>
+                    {isAdmin && (
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(pay)}
+                          title="Edit salary entry"
+                          aria-label={`Edit ${pay.id}`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:border-emerald-300 hover:text-emerald-700 transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleting(pay)}
+                          title="Delete salary entry"
+                          aria-label={`Delete ${pay.id}`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-white text-[11px] font-bold text-rose-600 hover:bg-rose-50 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -278,9 +355,9 @@ export const PayrollView = () => {
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
                 <Users className="w-5 h-5 text-emerald-700" />
-                Add Salaried Employee to Payroll Run
+                {editingId ? `Edit Salary Entry ${editingId}` : 'Add Salaried Employee to Payroll Run'}
               </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+              <button onClick={closeModal} className="text-slate-400 hover:text-slate-700">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -453,17 +530,31 @@ export const PayrollView = () => {
               </div>
 
               <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="btn btn-secondary text-xs">
+                <button type="button" onClick={closeModal} className="btn btn-secondary text-xs">
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary text-xs">
-                  Add Employee Record
+                  {editingId ? 'Save Changes' : 'Add Employee Record'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(deleting)}
+        title="Delete salary entry?"
+        message={deleting && (
+          <>
+            <p><strong>{deleting.id}</strong> · {deleting.employeeName} · {deleting.payPeriod} · net {formatPKR(deleting.netSalary)}</p>
+            <p>This permanently removes the salary entry from the payroll and its totals. This cannot be undone.</p>
+          </>
+        )}
+        busy={deleteBusy}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
 
       {/* Generated Payslip Modal */}
       {selectedPayslip && (

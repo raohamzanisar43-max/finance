@@ -140,19 +140,20 @@ class ExpenseWorkflowTests(PortalTestCase):
         self.as_role('staff').patch(f'/api/expenses/{exp["id"]}/', {'status': 'Approved'})
         self.assertEqual(Expense.objects.get(pk=exp['id']).status, 'Pending')
 
-    def test_owner_edit_only_while_pending_and_not_others(self):
+    def test_only_admin_can_edit_or_delete_an_expense(self):
         exp = self.create_expense()
         url = f'/api/expenses/{exp["id"]}/'
-        self.assertEqual(self.as_role('staff').patch(url, {'description': 'Changed'}).status_code, 200)
-
-        other = FinanceUser.objects.create_user(email='other@test.com', password=PASSWORD,
-                                                first_name='O', last_name='T', role='staff')
-        self.client.force_authenticate(other)
-        self.assertEqual(self.client.patch(url, {'description': 'Hijack'}).status_code, 403)
-        self.assertEqual(self.client.delete(url).status_code, 403)
-
-        self.as_role('cfo').post(f'{url}approve/')
-        self.assertEqual(self.as_role('staff').patch(url, {'description': 'Late edit'}).status_code, 403)
+        for role in ('staff', 'manager', 'cfo'):                      # not even the owner or a CFO
+            self.assertEqual(self.as_role(role).patch(url, {'description': 'Nope'}).status_code, 403, role)
+            self.assertEqual(self.as_role(role).delete(url).status_code, 403, role)
+        res = self.as_role('admin').patch(url, {'description': 'Fixed', 'amount': '250.00'})
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['ref_id'], res.data['description'], res.data['amount'], res.data['status']),
+                         (exp['ref_id'], 'Fixed', '250.00', 'Pending'))     # full record, status untouched
+        self.assertTrue(AuditLog.objects.filter(action='Updated Expense', user_email='admin@test.com').exists())
+        self.assertEqual(self.as_role('admin').patch(url, {'amount': '-1'}).status_code, 400)
+        self.assertEqual(self.as_role('admin').delete(url).status_code, 204)
+        self.assertTrue(AuditLog.objects.filter(action='Deleted Expense').exists())
 
     def test_actions_are_audited_with_server_side_identity(self):
         exp = self.create_expense()
@@ -249,7 +250,7 @@ class PayrollTests(PortalTestCase):
     def test_editing_gross_recomputes_net(self):
         entry = PayrollEntry.objects.create(employee_name='A', designation='D', department='X',
                                             gross_salary=Decimal('1000'), pay_period='Jan')
-        res = self.as_role('cfo').patch(f'/api/payroll/{entry.pk}/', {'gross_salary': '2000.00'})
+        res = self.as_role('admin').patch(f'/api/payroll/{entry.pk}/', {'gross_salary': '2000.00'})
         self.assertEqual(res.status_code, 200)
         self.assertEqual(Decimal(res.data['net_salary']), Decimal('2000.00'))
 
@@ -1204,3 +1205,31 @@ class MappingSafetyTests(PortalTestCase):
         self.assertEqual(res.status_code, 200, res.data)
         self.assertIn('Skipped', res.data['detail'])
         self.assertEqual(Expense.objects.count(), 0)
+
+
+class AdminEditDeletePayrollTests(PortalTestCase):
+    def setUp(self):
+        self.entry = PayrollEntry.objects.create(employee_name='A', designation='D', department='X',
+                                                 gross_salary=Decimal('1000'), pay_period='September 2026')
+        self.url = f'/api/payroll/{self.entry.pk}/'
+
+    def test_edit_and_delete_are_admin_only(self):
+        for role in ('staff', 'manager', 'cfo'):
+            self.assertEqual(self.as_role(role).patch(self.url, {'employee_name': 'Z'}).status_code, 403, role)
+            self.assertEqual(self.as_role(role).delete(self.url).status_code, 403, role)
+        self.assertTrue(PayrollEntry.objects.filter(pk=self.entry.pk).exists())
+
+    def test_admin_edit_recomputes_net_validates_and_audits(self):
+        res = self.as_role('admin').patch(self.url, {'gross_salary': '5000', 'allowances': '500', 'tax_deducted': '100',
+                                                     'pay_period': '2026-10'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual((res.data['net_salary'], res.data['pay_period'], res.data['ref_id']),
+                         ('5400.00', 'October 2026', self.entry.ref_id))
+        self.assertEqual(self.as_role('admin').patch(self.url, {'tax_deducted': '999999'}).status_code, 400)
+        self.assertEqual(self.as_role('admin').patch(self.url, {'gross_salary': '-5'}).status_code, 400)
+        self.assertTrue(AuditLog.objects.filter(action='Updated Payroll Entry', user_email='admin@test.com').exists())
+
+    def test_admin_can_delete(self):
+        self.assertEqual(self.as_role('admin').delete(self.url).status_code, 204)
+        self.assertFalse(PayrollEntry.objects.filter(pk=self.entry.pk).exists())
+        self.assertTrue(AuditLog.objects.filter(action='Deleted Payroll Entry').exists())

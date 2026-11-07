@@ -166,6 +166,55 @@ const normalizeAuditLog = (a) => ({
   _pk:       a.id,
 });
 
+// Form data (camelCase) -> API payload. On edit, cleared optional fields are sent as null/'' so they really clear.
+const toNumber = (v) => (v === '' || v == null ? null : Number(v));
+
+const expensePayload = (data, forEdit = false) => {
+  const payload = {
+    category:    data.category,
+    description: data.description,
+    department:  data.department,
+    location:    data.location || '',
+    project:     data.project || '',
+    notes:       data.notes || '',
+    unit:        data.unit || '',
+    paid_by:     data.paidBy || '',
+    requested_by: data.requestedBy || '',
+    approved_by: data.approvedBy || '',
+    payment_mode: data.paymentMode || '',
+    non_payment_mode: data.nonPaymentMode || '',
+  };
+  if (!forEdit) payload.receipt = data.receipt || '';
+  if (data.expenseDate) payload.expense_date = data.expenseDate;
+  // Optional numbers are omitted on create so the server can derive the total from qty x price.
+  const optional = { amount: toNumber(data.amount), quantity: toNumber(data.quantity), unit_price: toNumber(data.unitPrice) };
+  Object.entries(optional).forEach(([key, value]) => {
+    if (value !== null) payload[key] = value;
+    else if (forEdit && key !== 'amount') payload[key] = null;
+  });
+  return payload;
+};
+
+const payrollPayload = (data, forEdit = false) => ({
+  employee_name: data.employeeName,
+  department:    data.department || '',
+  location:      data.location || '',
+  gross_salary:  Number(data.basicSalary),
+  allowances:    Number(data.allowances) || 0,
+  tax_deducted:  Number(data.taxDeducted) || 0,
+  other_deductions: Number(data.otherDeductions) || 0,
+  pay_period:    data.payPeriod || 'Current Month',
+  designation:   data.designation || '',
+  payment_mode:  data.paymentMode || '',
+  payment_status: data.paymentStatus || 'Unpaid',
+  payee_type:    data.payeeType || 'Employee',
+  extra_expenses: Number(data.extraExpenses) || 0,
+  cheque_number: data.chequeNumber || '',
+  ...(data.paymentDate || forEdit ? { payment_date: data.paymentDate || null } : {}),
+  ...(data.chequeDate || forEdit ? { cheque_date: data.chequeDate || null } : {}),
+  notes:         data.notes || '',
+});
+
 const fmtMoney = (n) => `${formatPKR(Number(n))}`;
 
 export const FinanceProvider = ({ children }) => {
@@ -270,31 +319,27 @@ export const FinanceProvider = ({ children }) => {
 
   // ── Expenses ──────────────────────────────────────────────────────────────
   const addExpense = useCallback((data) => guard(async () => {
-    const num = (v) => (v === '' || v == null ? null : Number(v));
-    const payload = {
-      category:    data.category,
-      description: data.description,
-      department:  data.department,
-      location:    data.location || '',
-      project:     data.project || '',
-      receipt:     data.receipt || '',
-      notes:       data.notes || '',
-      unit:        data.unit || '',
-      paid_by:     data.paidBy || '',
-      requested_by: data.requestedBy || '',
-      approved_by: data.approvedBy || '',
-      payment_mode: data.paymentMode || '',
-      non_payment_mode: data.nonPaymentMode || '',
-    };
-    // Optional numbers are omitted when blank so the server can derive the total from qty x price.
-    if (data.expenseDate) payload.expense_date = data.expenseDate;
-    if (num(data.amount) !== null) payload.amount = num(data.amount);
-    if (num(data.quantity) !== null) payload.quantity = num(data.quantity);
-    if (num(data.unitPrice) !== null) payload.unit_price = num(data.unitPrice);
-    const result = await expensesAPI.create(payload);
+    const result = await expensesAPI.create(expensePayload(data));
     setExpenses(prev => [normalizeExpense(result), ...prev]);
     return result;
   }, 'Expense submitted for approval'), [guard]);
+
+  // Admin only (enforced by the server too).
+  const updateExpense = useCallback((id, data) => guard(async () => {
+    const exp = expenses.find(e => e.id === id);
+    if (!exp) return undefined;
+    const result = await expensesAPI.update(exp._pk, expensePayload(data, true));
+    setExpenses(prev => prev.map(e => (e.id === id ? normalizeExpense(result) : e)));
+    return result;
+  }, `Expense ${id} updated`), [expenses, guard]);
+
+  const deleteExpense = useCallback((id) => guard(async () => {
+    const exp = expenses.find(e => e.id === id);
+    if (!exp) return undefined;
+    await expensesAPI.remove(exp._pk);
+    setExpenses(prev => prev.filter(e => e.id !== id));
+    return true;
+  }, `Expense ${id} deleted`), [expenses, guard]);
 
   const decideExpense = useCallback((id, action, message) => guard(async () => {
     const exp = expenses.find(e => e.id === id);
@@ -386,28 +431,27 @@ export const FinanceProvider = ({ children }) => {
 
   // ── Payroll ───────────────────────────────────────────────────────────────
   const addPayrollEntry = useCallback((data) => guard(async () => {
-    const result = await payrollAPI.create({
-      employee_name: data.employeeName,
-      department:    data.department || '',
-      location:      data.location || '',
-      gross_salary:  data.basicSalary,
-      allowances:    Number(data.allowances) || 0,
-      tax_deducted:  Number(data.taxDeducted) || 0,
-      other_deductions: Number(data.otherDeductions) || 0,
-      pay_period:    data.payPeriod || 'Current Month',
-      designation:   data.designation || '',
-      payment_mode:  data.paymentMode || '',
-      payment_status: data.paymentStatus || 'Unpaid',
-      payee_type:    data.payeeType || 'Employee',
-      extra_expenses: Number(data.extraExpenses) || 0,
-      ...(data.paymentDate ? { payment_date: data.paymentDate } : {}),
-      ...(data.chequeNumber ? { cheque_number: data.chequeNumber } : {}),
-      ...(data.chequeDate ? { cheque_date: data.chequeDate } : {}),
-      notes:         data.notes || '',
-    });
+    const result = await payrollAPI.create(payrollPayload(data));
     setPayroll(prev => [normalizePayroll(result), ...prev]);
     return result;
   }, 'Payroll entry added'), [guard]);
+
+  // Admin only (enforced by the server too).
+  const updatePayrollEntry = useCallback((id, data) => guard(async () => {
+    const entry = payroll.find(p => p.id === id);
+    if (!entry) return undefined;
+    const result = await payrollAPI.update(entry._pk, payrollPayload(data, true));
+    setPayroll(prev => prev.map(p => (p.id === id ? normalizePayroll(result) : p)));
+    return result;
+  }, `Salary entry ${id} updated`), [payroll, guard]);
+
+  const deletePayrollEntry = useCallback((id) => guard(async () => {
+    const entry = payroll.find(p => p.id === id);
+    if (!entry) return undefined;
+    await payrollAPI.remove(entry._pk);
+    setPayroll(prev => prev.filter(p => p.id !== id));
+    return true;
+  }, `Salary entry ${id} deleted`), [payroll, guard]);
 
   const markPayrollPaid = useCallback((payload) => guard(async () => {
     const res = await payrollAPI.markPaid(payload);
@@ -528,6 +572,8 @@ export const FinanceProvider = ({ children }) => {
 
       // Actions
       addExpense,
+      updateExpense,
+      deleteExpense,
       approveExpense,
       rejectExpense,
       addReimbursement,
@@ -541,6 +587,8 @@ export const FinanceProvider = ({ children }) => {
       addVendorInvoice,
       markVendorInvoicePaid,
       addPayrollEntry,
+      updatePayrollEntry,
+      deletePayrollEntry,
       markPayrollPaid,
       addProject,
       updateProjectStatus,

@@ -168,6 +168,8 @@ export const expensesAPI = {
   list:    (params = '') => apiFetch(`expenses/?${params}`),
   get:     (id)          => apiFetch(`expenses/${id}/`),
   create:  (data)        => apiFetch('expenses/', { method: 'POST', body: JSON.stringify(data) }),
+  update:  (id, data)    => apiFetch(`expenses/${id}/`, { method: 'PATCH', body: JSON.stringify(data) }),
+  remove:  (id)          => apiFetch(`expenses/${id}/`, { method: 'DELETE' }),
   approve: (id)          => apiFetch(`expenses/${id}/approve/`, { method: 'POST', body: JSON.stringify({}) }),
   reject:  (id)          => apiFetch(`expenses/${id}/reject/`,  { method: 'POST', body: JSON.stringify({}) }),
   summary: ()            => apiFetch('expenses/summary/'),
@@ -200,6 +202,8 @@ export const procurementAPI = {
 export const payrollAPI = {
   list:    (params = '') => apiFetch(`payroll/?${params}`),
   create:  (data)        => apiFetch('payroll/', { method: 'POST', body: JSON.stringify(data) }),
+  update:  (id, data)    => apiFetch(`payroll/${id}/`, { method: 'PATCH', body: JSON.stringify(data) }),
+  remove:  (id)          => apiFetch(`payroll/${id}/`, { method: 'DELETE' }),
   summary: ()            => apiFetch('payroll/summary/'),
   markPaid: (payload)    => apiFetch('payroll/mark_paid/', { method: 'POST', body: JSON.stringify(payload) }),
 };

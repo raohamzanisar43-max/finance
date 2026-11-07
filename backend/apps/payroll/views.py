@@ -49,11 +49,20 @@ class PayrollDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset           = PayrollEntry.objects.all()
     permission_classes = [WriteRoles]
     serializer_class   = PayrollSerializer
-    write_roles        = ('cfo', 'admin')
+    write_roles        = ('admin',)          # only an Admin may edit or delete a salary entry
 
-    def perform_update(self, serializer):
+    def get_serializer_class(self):
+        # Edits are validated exactly like a new entry; the response is the full record.
+        return PayrollCreateSerializer if self.request.method in ('PUT', 'PATCH') else PayrollSerializer
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
         entry = serializer.save()
-        log_action(self.request, 'Updated Payroll Entry', f'Updated payroll entry {entry.ref_id}')
+        log_action(request, 'Updated Payroll Entry', f'Edited payroll entry {entry.ref_id} for {entry.employee_name}')
+        return Response(PayrollSerializer(entry).data)
 
     def perform_destroy(self, instance):
         log_action(self.request, 'Deleted Payroll Entry', f'Deleted payroll entry {instance.ref_id}')

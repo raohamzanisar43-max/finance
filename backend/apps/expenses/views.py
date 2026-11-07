@@ -67,19 +67,26 @@ class ExpenseListCreateView(generics.ListCreateAPIView):
 
 
 class ExpenseDetailView(generics.RetrieveUpdateDestroyAPIView):
-    """GET/PATCH/DELETE /api/expenses/{id}/ — owners may edit only while Pending."""
+    """GET (anyone signed in) / PATCH / DELETE (Admin only) /api/expenses/{id}/"""
     queryset           = Expense.objects.all()
     permission_classes = [WriteRoles]
     serializer_class   = ExpenseSerializer
-
-    @staticmethod
-    def owner_editable(expense):
-        return expense.status == 'Pending'
+    write_roles        = ('admin',)
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
             return ExpenseCreateSerializer
         return ExpenseSerializer
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        expense = serializer.save()
+        log_action(request, 'Updated Expense', f'Edited expense {expense.ref_id}')
+        # Return the full record (ref_id, status...) so the UI can refresh the row.
+        return Response(ExpenseSerializer(expense).data)
 
     def perform_destroy(self, instance):
         log_action(self.request, 'Deleted Expense', f'Deleted expense {instance.ref_id}')
