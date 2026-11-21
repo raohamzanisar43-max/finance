@@ -46,7 +46,10 @@ class WriteRoles(BasePermission):
     `view.owner_editable(obj)` is true (e.g. their own claim, still pending).
     """
     def has_permission(self, request, view):
-        return bool(request.user and request.user.is_authenticated)
+        if not (request.user and request.user.is_authenticated):
+            return False
+        read_roles = getattr(view, 'read_roles', None)       # e.g. salary data: managers and above only
+        return not read_roles or request.user.role in read_roles
 
     def has_object_permission(self, request, view, obj):
         if request.method in SAFE_METHODS:

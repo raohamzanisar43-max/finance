@@ -18,8 +18,8 @@ class PayrollListCreateView(generics.ListCreateAPIView):
     ordering        = ['-created_at']
 
     def get_permissions(self):
-        # Anyone signed in can read; only Manager/CFO/Admin can add entries.
-        return [IsManagerOrAbove()] if self.request.method == 'POST' else [IsAuthenticated()]
+        # Salary data is for Manager/CFO/Admin only (read and add).
+        return [IsManagerOrAbove()]
 
     def get_queryset(self):
         qs = PayrollEntry.objects.all()
@@ -49,6 +49,7 @@ class PayrollDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset           = PayrollEntry.objects.all()
     permission_classes = [WriteRoles]
     serializer_class   = PayrollSerializer
+    read_roles         = ('manager', 'cfo', 'admin')
     write_roles        = ('admin',)          # only an Admin may edit or delete a salary entry
 
     def get_serializer_class(self):
@@ -70,7 +71,7 @@ class PayrollDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class PayrollSummaryView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsManagerOrAbove]
 
     def get(self, request):
         totals = PayrollEntry.objects.aggregate(

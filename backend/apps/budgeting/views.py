@@ -7,14 +7,14 @@ from rest_framework.permissions import IsAuthenticated
 from .models import Budget
 from .serializers import BudgetSerializer, BudgetUpdateSerializer
 from apps.audit.helpers import log_action
-from apps.users.permissions import IsCFO, WriteRoles
+from apps.users.permissions import IsCFO, IsManagerOrAbove, WriteRoles
 
 
 class BudgetListCreateView(generics.ListCreateAPIView):
     serializer_class = BudgetSerializer
 
     def get_permissions(self):
-        return [IsCFO()] if self.request.method == 'POST' else [IsAuthenticated()]
+        return [IsCFO()] if self.request.method == 'POST' else [IsManagerOrAbove()]
 
     def get_queryset(self):
         qs = Budget.objects.all()
@@ -35,6 +35,7 @@ class BudgetDetailView(generics.RetrieveDestroyAPIView):
     queryset           = Budget.objects.all()
     permission_classes = [WriteRoles]
     serializer_class   = BudgetSerializer
+    read_roles         = ('manager', 'cfo', 'admin')
     write_roles        = ('cfo', 'admin')
 
     def perform_destroy(self, instance):

@@ -40,8 +40,8 @@ export const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen }) 
     {
       title: 'Overview',
       items: [
-        { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
-        { id: 'reports', label: 'Financial Reports & P&L', icon: TrendingUp },
+        { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard, roles: ['manager', 'cfo', 'admin'] },
+        { id: 'reports', label: 'Financial Reports & P&L', icon: TrendingUp, roles: ['manager', 'cfo', 'admin'] },
       ],
     },
     {
@@ -50,21 +50,21 @@ export const Sidebar = ({ activeTab, setActiveTab, mobileOpen, setMobileOpen }) 
         { id: 'expenses', label: 'Expense Management', icon: Receipt, badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : null },
         { id: 'reimbursements', label: 'Reimbursements', icon: RotateCcw },
         { id: 'procurement', label: 'Procurement & Orders', icon: ShoppingCart },
-        { id: 'budgeting', label: 'Budgeting & Control', icon: PieChart },
-        { id: 'payroll', label: 'Monthly Payroll', icon: Users },
+        { id: 'budgeting', label: 'Budgeting & Control', icon: PieChart, roles: ['manager', 'cfo', 'admin'] },
+        { id: 'payroll', label: 'Monthly Payroll', icon: Users, roles: ['manager', 'cfo', 'admin'] },
       ],
     },
     {
       title: 'Invoicing',
       items: [
-        { id: 'vendor-invoices', label: 'Vendor Invoices (Out)', icon: FileSpreadsheet, badge: overdueVendorInvoicesCount > 0 ? overdueVendorInvoicesCount : null, badgeColor: 'bg-rose-500' },
-        { id: 'client-invoices', label: 'Client Revenue (In)', icon: ArrowDownLeft },
+        { id: 'vendor-invoices', label: 'Vendor Invoices (Out)', icon: FileSpreadsheet, badge: overdueVendorInvoicesCount > 0 ? overdueVendorInvoicesCount : null, badgeColor: 'bg-rose-500', roles: ['manager', 'cfo', 'admin'] },
+        { id: 'client-invoices', label: 'Client Revenue (In)', icon: ArrowDownLeft, roles: ['manager', 'cfo', 'admin'] },
       ],
     },
     {
       title: 'Operations',
       items: [
-        { id: 'projects', label: 'Ongoing Projects', icon: FolderGit2 },
+        { id: 'projects', label: 'Ongoing Projects', icon: FolderGit2, roles: ['manager', 'cfo', 'admin'] },
         { id: 'audit', label: 'Audit Trail Logs', icon: History, roles: ['manager', 'cfo', 'admin'] },
         { id: 'admin', label: 'Admin & System Setup', icon: Settings, roles: ['admin'] },
       ],

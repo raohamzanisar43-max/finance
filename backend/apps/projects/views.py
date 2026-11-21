@@ -12,7 +12,7 @@ from .serializers import (
 )
 from apps.audit.helpers import log_action
 from apps.common.helpers import get_role
-from apps.users.permissions import WriteRoles
+from apps.users.permissions import IsManagerOrAbove, WriteRoles
 
 
 class ProjectListCreateView(generics.ListCreateAPIView):
@@ -77,7 +77,7 @@ class ProjectUpdateStatusView(APIView):
 
 
 class ClientInvoiceListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsManagerOrAbove]   # client revenue is not for staff
     filter_backends    = [filters.SearchFilter, filters.OrderingFilter]
     search_fields      = ['client_name', 'ref_id', 'linked_project']
     ordering           = ['-created_at']
@@ -102,6 +102,7 @@ class ClientInvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset           = ClientInvoice.objects.all()
     permission_classes = [WriteRoles]
     serializer_class   = ClientInvoiceSerializer
+    read_roles         = ('manager', 'cfo', 'admin')
     write_roles        = ('cfo', 'admin')
 
     def perform_destroy(self, instance):
@@ -110,7 +111,7 @@ class ClientInvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class RevenueSummaryView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsManagerOrAbove]
 
     def get(self, request):
         return Response({
