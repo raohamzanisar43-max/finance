@@ -22,9 +22,7 @@ import { AssistantWidget } from './components/AssistantWidget';
 // ─── Authenticated Main Layout ─────────────────────────────────────────────
 const MainLayout = () => {
   const { user } = useAuth();
-  const isLeadership = ['manager', 'cfo', 'admin'].includes(user?.role);
-  // A plain staff user lands on Expenses; the finance-leadership screens are not available to them.
-  const [activeTab, setActiveTab] = useState(isLeadership ? 'dashboard' : 'expenses');
+  const [activeTab, setActiveTab] = useState('dashboard');
   const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -39,10 +37,7 @@ const MainLayout = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const STAFF_TABS = ['expenses', 'reimbursements', 'procurement'];
-
   const renderContent = () => {
-    if (!isLeadership && !STAFF_TABS.includes(activeTab)) return <ExpensesView />;
     switch (activeTab) {
       case 'dashboard':       return <DashboardView setActiveTab={setActiveTab} />;
       case 'expenses':        return <ExpensesView />;

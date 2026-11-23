@@ -73,7 +73,8 @@ class ExpenseDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset           = Expense.objects.all()
     permission_classes = [WriteRoles]
     serializer_class   = ExpenseSerializer
-    write_roles        = ('admin',)
+    write_roles        = ('admin',)                              # delete
+    edit_roles         = ('staff', 'manager', 'cfo', 'admin')    # edit; staff edits go back to the CFO
 
     def get_serializer_class(self):
         if self.request.method in ('PUT', 'PATCH'):
@@ -86,7 +87,15 @@ class ExpenseDetailView(generics.RetrieveUpdateDestroyAPIView):
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         expense = serializer.save()
-        log_action(request, 'Updated Expense', f'Edited expense {expense.ref_id}')
+        sent_back = get_role(request) not in ('cfo', 'admin')
+        if sent_back:
+            # Anything staff/managers change must be approved again by the CFO.
+            expense.status = 'Pending'
+            expense.manager_approval = 'Pending'
+            expense.cfo_approval = 'Pending'
+            expense.save()
+        log_action(request, 'Updated Expense', f'Edited expense {expense.ref_id}'
+                   + (' - sent to CFO for approval' if sent_back else ''))
         # Return the full record (ref_id, status...) so the UI can refresh the row.
         return Response(ExpenseSerializer(expense).data)
 

@@ -13,7 +13,7 @@ from .serializers import (
 )
 from apps.audit.helpers import log_action
 from apps.common.helpers import get_role
-from apps.users.permissions import IsManagerOrAbove, WriteRoles
+from apps.users.permissions import WriteRoles
 
 
 def _not_found():
@@ -137,7 +137,7 @@ class ProcurementUpdateFulfillmentView(APIView):
 
 
 class VendorInvoiceListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsManagerOrAbove]   # payables are not for staff
+    permission_classes = [IsAuthenticated]
     filter_backends    = [filters.SearchFilter, filters.OrderingFilter]
     search_fields      = ['vendor_name', 'ref_id']
     ordering           = ['-created_at']
@@ -171,7 +171,6 @@ class VendorInvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset           = VendorInvoice.objects.all()
     permission_classes = [WriteRoles]
     serializer_class   = VendorInvoiceSerializer
-    read_roles         = ('manager', 'cfo', 'admin')
 
     @staticmethod
     def owner_editable(invoice):

@@ -194,7 +194,7 @@ def answer_expenses(msg, ent, today, ur):
         tr(ur, f"• Pending approval: {pkr(p['t'])} ({p['c']} entries)", f"• Pending (approval baqi): {pkr(p['t'])} ({p['c']} entries)"),
         tr(ur, f"• Rejected: {pkr(r['t'])} ({r['c']} entries)", f"• Rejected: {pkr(r['t'])} ({r['c']} entries)"),
     ]
-    if not scope and not ent.get('_staff'):
+    if not scope:
         exp, prc, pay, cost, _ = company_totals()
         lines.append(tr(ur,
                         f"Total company cost (approved expenses + procurement + payroll): {pkr(cost)}",
@@ -260,9 +260,6 @@ def answer_projects(msg, ent, today, ur):
         head = tr(ur, f'**Running projects ({len(wanted)})**', f'**Chal rahe projects ({len(wanted)})**')
     lines = [head]
     for p in wanted:
-        if ent.get('_staff'):
-            lines.append(f"• {p.name} [{p.status}]")   # staff: names and status only
-            continue
         exp, prc, _, spent = spend_for('project', p.name)
         rev = total(ClientInvoice.objects.filter(linked_project=p.name), 'amount')
         left = p.target_budget - spent
@@ -393,8 +390,6 @@ def answer(message, user, today=None):
     ur = is_urdu(message)
     words = set(tokens(message))
     ent = entities(message)
-    staff = getattr(user, 'role', None) == 'staff'
-    ent['_staff'] = staff
 
     if not words:
         return help_text(ur), SUGGESTIONS
@@ -435,19 +430,6 @@ def answer(message, user, today=None):
             return help_text(ur), SUGGESTIONS
         return out_of_scope(ur), SUGGESTIONS
 
-    notice = ''
-    if staff:
-        # Salaries, profit, client revenue, budgets and payables are for Manager/CFO/Admin only.
-        blocked = {'remaining', 'profit', 'revenue', 'payroll', 'vendor'}
-        if blocked & set(intents):
-            intents = [i for i in intents if i not in blocked]
-            notice = tr(ur, 'That information (salaries, profit, revenue, budgets, vendor payables) is not '
-                            'available for your role.',
-                        'Yeh jaankari (salary, profit, revenue, budget, vendor payables) aap ke role ke liye '
-                        'available nahi hai.')
-            if not intents:
-                return notice, SUGGESTIONS
-
     handlers = {
         'expenses': answer_expenses, 'remaining': answer_remaining, 'projects': answer_projects,
         'profit': answer_profit, 'revenue': answer_revenue, 'payroll': answer_payroll,
@@ -466,6 +448,4 @@ def answer(message, user, today=None):
 
     ordered = sorted(dict.fromkeys(intents), key=position)[:4]
     replies = [handlers[i](message, ent, today, ur) for i in ordered]
-    if notice:
-        replies.append(notice)
     return '\n\n'.join(replies), SUGGESTIONS

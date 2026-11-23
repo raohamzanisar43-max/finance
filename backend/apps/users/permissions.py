@@ -54,7 +54,10 @@ class WriteRoles(BasePermission):
     def has_object_permission(self, request, view, obj):
         if request.method in SAFE_METHODS:
             return True
-        if _has_role(request, *getattr(view, 'write_roles', ('manager', 'cfo', 'admin'))):
+        roles = getattr(view, 'write_roles', ('manager', 'cfo', 'admin'))
+        if request.method in ('PUT', 'PATCH'):
+            roles = getattr(view, 'edit_roles', roles)       # editing may be open to more roles than deleting
+        if _has_role(request, *roles):
             return True
         owner_check = getattr(view, 'owner_editable', None)
         return bool(owner_check and obj.created_by == request.user.email and owner_check(obj))

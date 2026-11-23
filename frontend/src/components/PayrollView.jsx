@@ -303,7 +303,7 @@ export const PayrollView = () => {
                       <FileText className="w-3.5 h-3.5" />
                       View Payslip
                     </button>
-                    {isAdmin && (
+                    {(canPay || pay.paymentStatus !== 'Paid') && (
                       <div className="mt-1.5 flex items-center gap-1.5">
                         <button
                           type="button"
@@ -314,7 +314,7 @@ export const PayrollView = () => {
                         >
                           <Pencil className="w-3.5 h-3.5" /> Edit
                         </button>
-                        <button
+                        {isAdmin && <button
                           type="button"
                           onClick={() => setDeleting(pay)}
                           title="Delete salary entry"
@@ -322,13 +322,13 @@ export const PayrollView = () => {
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-white text-[11px] font-bold text-rose-600 hover:bg-rose-50 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Delete
-                        </button>
+                        </button>}
                       </div>
                     )}
                   </td>
                 </tr>
               ))}
-              {['manager', 'cfo', 'admin'].includes(userRole) && (
+              (
                 <tr>
                   <td colSpan={10 + extraColumns.length} className="p-0">
                     <button
@@ -538,13 +538,13 @@ export const PayrollView = () => {
                     {['Cheque', 'Bank Transfer', 'Cash', 'Online'].map(m => <option key={m} value={m}>{m}</option>)}
                   </select>
                 </div>
-                <div>
+                {canPay && <div>
                   <label className="text-xs font-bold text-slate-700 uppercase">Payment Status<span className="text-rose-500"> *</span></label>
                   <select required value={formData.paymentStatus} onChange={(e) => setFormData({ ...formData, paymentStatus: e.target.value })} className="input-field mt-1">
                     <option value="Unpaid">Unpaid</option>
                     <option value="Paid">Paid</option>
                   </select>
-                </div>
+                </div>}
               </div>
 
               <CustomFieldInputs

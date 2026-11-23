@@ -18,8 +18,7 @@ class PayrollListCreateView(generics.ListCreateAPIView):
     ordering        = ['-created_at']
 
     def get_permissions(self):
-        # Salary data is for Manager/CFO/Admin only (read and add).
-        return [IsManagerOrAbove()]
+        return [IsAuthenticated()]
 
     def get_queryset(self):
         qs = PayrollEntry.objects.all()
@@ -34,7 +33,8 @@ class PayrollListCreateView(generics.ListCreateAPIView):
         return PayrollCreateSerializer if self.request.method == 'POST' else PayrollSerializer
 
     def perform_create(self, serializer):
-        entry = serializer.save(created_by=self.request.user.email)
+        extra = {} if self.request.user.role in ('cfo', 'admin') else {'payment_status': 'Unpaid'}   # only the CFO pays
+        entry = serializer.save(created_by=self.request.user.email, **extra)
         log_action(self.request, 'Added Payroll Entry',
                    f'Added payroll entry {entry.ref_id} for {entry.employee_name} (Rs {entry.gross_salary:,.2f})')
 
@@ -49,8 +49,8 @@ class PayrollDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset           = PayrollEntry.objects.all()
     permission_classes = [WriteRoles]
     serializer_class   = PayrollSerializer
-    read_roles         = ('manager', 'cfo', 'admin')
-    write_roles        = ('admin',)          # only an Admin may edit or delete a salary entry
+    write_roles        = ('admin',)                              # delete
+    edit_roles         = ('staff', 'manager', 'cfo', 'admin')    # edit; paying is the CFO's call
 
     def get_serializer_class(self):
         # Edits are validated exactly like a new entry; the response is the full record.
@@ -61,6 +61,11 @@ class PayrollDetailView(generics.RetrieveUpdateDestroyAPIView):
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
+        if request.user.role not in ('cfo', 'admin'):
+            if instance.payment_status == 'Paid':
+                return Response({'detail': 'A paid salary entry can only be changed by the CFO or Admin.'},
+                                status=status.HTTP_403_FORBIDDEN)
+            serializer.validated_data.pop('payment_status', None)   # only the CFO marks salary as paid
         entry = serializer.save()
         log_action(request, 'Updated Payroll Entry', f'Edited payroll entry {entry.ref_id} for {entry.employee_name}')
         return Response(PayrollSerializer(entry).data)
@@ -71,7 +76,7 @@ class PayrollDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class PayrollSummaryView(APIView):
-    permission_classes = [IsManagerOrAbove]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request):
         totals = PayrollEntry.objects.aggregate(

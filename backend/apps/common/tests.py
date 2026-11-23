@@ -143,13 +143,13 @@ class ExpenseWorkflowTests(PortalTestCase):
     def test_only_admin_can_edit_or_delete_an_expense(self):
         exp = self.create_expense()
         url = f'/api/expenses/{exp["id"]}/'
-        for role in ('staff', 'manager', 'cfo'):                      # not even the owner or a CFO
-            self.assertEqual(self.as_role(role).patch(url, {'description': 'Nope'}).status_code, 403, role)
+        for role in ('staff', 'manager', 'cfo'):                      # may edit, but only the admin may delete
+            self.assertEqual(self.as_role(role).patch(url, {'description': 'Edited'}).status_code, 200, role)
             self.assertEqual(self.as_role(role).delete(url).status_code, 403, role)
         res = self.as_role('admin').patch(url, {'description': 'Fixed', 'amount': '250.00'})
         self.assertEqual(res.status_code, 200, res.data)
-        self.assertEqual((res.data['ref_id'], res.data['description'], res.data['amount'], res.data['status']),
-                         (exp['ref_id'], 'Fixed', '250.00', 'Pending'))     # full record, status untouched
+        self.assertEqual((res.data['ref_id'], res.data['description'], res.data['amount']),
+                         (exp['ref_id'], 'Fixed', '250.00'))                # full record returned
         self.assertTrue(AuditLog.objects.filter(action='Updated Expense', user_email='admin@test.com').exists())
         self.assertEqual(self.as_role('admin').patch(url, {'amount': '-1'}).status_code, 400)
         self.assertEqual(self.as_role('admin').delete(url).status_code, 204)
@@ -219,7 +219,7 @@ class ProcurementTests(PortalTestCase):
         self.assertEqual(self.as_role('cfo').post(f'/api/procurement/{pk}/approve/').status_code, 409)
 
     def test_vendor_invoice_payment_and_overdue(self):
-        client = self.as_role('manager')
+        client = self.as_role('staff')
         yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
         res = client.post('/api/procurement/vendor-invoices/', {
             'vendor_name': 'ACME', 'amount': '200.00', 'due_date': yesterday})
@@ -227,7 +227,7 @@ class ProcurementTests(PortalTestCase):
         listing = client.get('/api/procurement/vendor-invoices/')
         self.assertEqual(listing.data[0]['status'], 'Overdue')
 
-        self.assertEqual(client.post(f'/api/procurement/vendor-invoices/{pk}/mark_paid/').status_code, 403)   # manager cannot pay
+        self.assertEqual(client.post(f'/api/procurement/vendor-invoices/{pk}/mark_paid/').status_code, 403)
         self.assertEqual(self.as_role('cfo').post(f'/api/procurement/vendor-invoices/{pk}/mark_paid/').status_code, 200)
         self.assertEqual(self.as_role('cfo').post(f'/api/procurement/vendor-invoices/{pk}/mark_paid/').status_code, 409)
         self.assertEqual(VendorInvoice.objects.get(pk=pk).status, 'Paid')
@@ -258,7 +258,7 @@ class PayrollTests(PortalTestCase):
         client = self.as_role('staff')
         self.assertEqual(client.post('/api/payroll/', {
             'employee_name': 'A', 'designation': 'D', 'department': 'X',
-            'gross_salary': '10', 'pay_period': 'Jan'}).status_code, 403)
+            'gross_salary': '10', 'pay_period': 'Jan'}).status_code, 201)     # staff may add; it stays unpaid
         entry = PayrollEntry.objects.create(employee_name='A', designation='D', department='X',
                                             gross_salary=Decimal('1000'), pay_period='Jan')
         self.assertEqual(client.delete(f'/api/payroll/{entry.pk}/').status_code, 403)
@@ -290,7 +290,7 @@ class BudgetAndProjectTests(PortalTestCase):
         self.assertEqual(self.as_role('cfo').post(f'/api/projects/{pk}/update_status/', {'status': 'Completed'}).status_code, 200)
 
     def test_client_invoice_amount_positive_and_summary(self):
-        client = self.as_role('manager')
+        client = self.as_role('staff')
         bad = client.post('/api/projects/client-invoices/', {'client_name': 'C', 'amount': '0', 'payment_date': '2026-01-01'})
         self.assertEqual(bad.status_code, 400)
         ok = client.post('/api/projects/client-invoices/', {'client_name': 'C', 'amount': '10', 'payment_date': '2026-01-01'})
@@ -508,13 +508,13 @@ class AssistantTests(PortalTestCase):
         self.assertLess(reply.index('Expenses'), reply.index('Chal rahe projects'))
 
     def test_english_and_department_filter(self):
-        reply = self.ask('How much budget is remaining for Engineering?', role='cfo')
+        reply = self.ask('How much budget is remaining for Engineering?')
         self.assertIn('Engineering', reply)
         self.assertIn('Rs 3,00,000', reply)       # 4,00,000 limit - 1,00,000 spent
 
     def test_profit_and_revenue(self):
-        self.assertIn('Rs 2,50,000', self.ask('what is our revenue', role='cfo'))
-        self.assertIn('Net', self.ask('profit kitna hai', role='cfo'))
+        self.assertIn('Rs 2,50,000', self.ask('what is our revenue'))
+        self.assertIn('Net', self.ask('profit kitna hai'))
 
     def test_off_topic_is_declined_without_data(self):
         reply = self.ask('who won the cricket world cup? write me a poem')
@@ -1215,7 +1215,6 @@ class AdminEditDeletePayrollTests(PortalTestCase):
 
     def test_edit_and_delete_are_admin_only(self):
         for role in ('staff', 'manager', 'cfo'):
-            self.assertEqual(self.as_role(role).patch(self.url, {'employee_name': 'Z'}).status_code, 403, role)
             self.assertEqual(self.as_role(role).delete(self.url).status_code, 403, role)
         self.assertTrue(PayrollEntry.objects.filter(pk=self.entry.pk).exists())
 
@@ -1409,61 +1408,39 @@ class ApprovalFreeEntryTests(PortalTestCase):
         self.assertEqual(res.data['status'], 'Pending')
 
 
-class StaffSeesNoLeadershipDataTests(PortalTestCase):
-    """A plain staff user must not see CFO/Admin-level data, in the API or in the assistant."""
+class StaffEditGoesToCFOTests(PortalTestCase):
+    def pay(self, **extra):
+        return {'employee_name': 'Ali', 'designation': 'Dev', 'department': 'Finance', 'gross_salary': '50000',
+                'pay_period': 'September 2026', 'payment_mode': 'Cash', 'payment_status': 'Paid', **extra}
 
-    def setUp(self):
-        from apps.budgeting.models import Budget
-        from apps.projects.models import ClientInvoice, Project
-        PayrollEntry.objects.create(employee_name='A', designation='D', department='X', gross_salary=Decimal('90000'),
-                                    pay_period='September 2026')
-        Budget.objects.create(budget_type='department', name='Finance', amount=Decimal('1000'))
-        ClientInvoice.objects.create(client_name='C', amount=Decimal('5000'), payment_date=datetime.date(2026, 1, 1))
-        VendorInvoice.objects.create(vendor_name='V', amount=Decimal('10'), due_date=datetime.date(2026, 12, 1))
-        self.project = Project.objects.create(name='Alpha', department='Finance', target_budget=Decimal('777000'),
-                                              start_date=datetime.date(2026, 1, 1), status='Ongoing')
-        Expense.objects.create(category='Other', description='Tea', amount=Decimal('100'), department='Finance')
+    def test_staff_sees_all_data_tabs(self):
+        c = self.as_role('staff')
+        for url in ('/api/payroll/', '/api/budgeting/', '/api/procurement/vendor-invoices/', '/api/projects/client-invoices/', '/api/projects/'):
+            self.assertEqual(c.get(url).status_code, 200, url)
 
-    LEADERSHIP_URLS = [
-        '/api/payroll/', '/api/payroll/summary/', '/api/budgeting/', '/api/projects/client-invoices/',
-        '/api/projects/revenue-summary/', '/api/procurement/vendor-invoices/', '/api/audit-logs/', '/api/auth/users/',
-    ]
+    def test_staff_edit_sends_expense_back_to_cfo(self):
+        exp_id = self.as_role('cfo').post('/api/expenses/', self.expense_payload()).data['id']
+        self.assertEqual(self.as_role('cfo').get(f'/api/expenses/{exp_id}/').data['status'], 'Approved')
+        res = self.as_role('staff').patch(f'/api/expenses/{exp_id}/', {'amount': '250.00'})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['status'], 'Pending')
+        self.assertEqual(res.data['cfo_approval'], 'Pending')
 
-    def test_staff_is_blocked_from_every_leadership_endpoint_manager_is_not_blocked_from_business_data(self):
-        for url in self.LEADERSHIP_URLS:
-            self.assertEqual(self.as_role('staff').get(url).status_code, 403, url)
-        entry = PayrollEntry.objects.get()
-        self.assertEqual(self.as_role('staff').get(f'/api/payroll/{entry.pk}/').status_code, 403)
-        for url in ('/api/payroll/', '/api/budgeting/', '/api/projects/client-invoices/', '/api/procurement/vendor-invoices/'):
-            self.assertEqual(self.as_role('manager').get(url).status_code, 200, url)
+    def test_staff_cannot_approve_or_delete(self):
+        exp_id = self.as_role('staff').post('/api/expenses/', self.expense_payload()).data['id']
+        self.assertEqual(self.as_role('staff').post(f'/api/expenses/{exp_id}/approve/').status_code, 403)
+        self.assertEqual(self.as_role('staff').delete(f'/api/expenses/{exp_id}/').status_code, 403)
+        self.assertEqual(self.as_role('cfo').post(f'/api/expenses/{exp_id}/approve/').status_code, 200)
 
-    def test_staff_can_still_do_their_own_work(self):
-        for url in ('/api/expenses/', '/api/expenses/reimbursements/', '/api/procurement/', '/api/projects/',
-                    '/api/expenses/summary/', '/api/auth/me/'):
-            self.assertEqual(self.as_role('staff').get(url).status_code, 200, url)
-        res = self.as_role('staff').post('/api/expenses/', {'category': 'Other', 'description': 'Pens',
-                                                           'amount': '50', 'department': 'Finance'}, format='json')
-        self.assertEqual((res.status_code, res.data['status']), (201, 'Pending'))
-
-    def test_assistant_refuses_leadership_topics_for_staff_but_not_for_cfo(self):
-        def ask(role, text):
-            return self.as_role(role).post('/api/assistant/chat/', {'message': text}, format='json').data['reply']
-        for text in ('payroll kitna hai', 'profit kitna hai', 'what is our revenue', 'budget kitna baqi hai',
-                     'vendor invoices overdue'):
-            reply = ask('staff', text)
-            self.assertIn('not available', reply.replace('nahi hai', 'not available'), text)
-            self.assertNotIn('Rs 90,000', reply)
-            self.assertNotIn('Rs 5,000', reply)
-        self.assertIn('Rs 90,000', ask('cfo', 'payroll kitna hai'))
-
-    def test_assistant_shows_staff_project_names_only_and_no_company_cost(self):
-        def ask(role, text):
-            return self.as_role(role).post('/api/assistant/chat/', {'message': text}, format='json').data['reply']
-        projects = ask('staff', 'kon se projects chal rahe hain')
-        self.assertIn('Alpha', projects)
-        self.assertNotIn('777', projects)
-        self.assertNotIn('Rs ', projects)
-        expenses = ask('staff', 'kitna expense hua hai')
-        self.assertNotIn('company', expenses.lower())
-        self.assertIn('Alpha', ask('cfo', 'kon se projects chal rahe hain'))
-        self.assertIn('Rs 7,77,000', ask('cfo', 'kon se projects chal rahe hain'))
+    def test_staff_payroll_entry_is_unpaid_until_cfo_pays(self):
+        res = self.as_role('staff').post('/api/payroll/', self.pay())
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.data['payment_status'], 'Unpaid')
+        pid = res.data['id']
+        res = self.as_role('staff').patch(f'/api/payroll/{pid}/', {'gross_salary': '60000', 'payment_status': 'Paid'})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['payment_status'], 'Unpaid')
+        self.assertEqual(self.as_role('staff').post('/api/payroll/mark_paid/', {'ids': [pid]}, format='json').status_code, 403)
+        self.assertEqual(self.as_role('staff').delete(f'/api/payroll/{pid}/').status_code, 403)
+        self.as_role('cfo').post('/api/payroll/mark_paid/', {'ids': [pid]}, format='json')
+        self.assertEqual(self.as_role('staff').patch(f'/api/payroll/{pid}/', {'gross_salary': '1'}).status_code, 403)

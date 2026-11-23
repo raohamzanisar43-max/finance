@@ -449,10 +449,7 @@ export const ExpensesView = () => {
                           </Button>
                         </>
                       )}
-                      {exp.status !== 'Pending' && !isAdmin && (
-                        <span className="text-[11px] text-slate-400 italic">No action</span>
-                      )}
-                      {isAdmin && (
+                      {(
                         <>
                           <button
                             type="button"
@@ -463,7 +460,7 @@ export const ExpensesView = () => {
                           >
                             <Pencil className="w-3.5 h-3.5" /> Edit
                           </button>
-                          <button
+                          {isAdmin && <button
                             type="button"
                             onClick={() => setDeleting(exp)}
                             title="Delete expense"
@@ -471,7 +468,7 @@ export const ExpensesView = () => {
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-white text-[11px] font-bold text-rose-600 hover:bg-rose-50 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" /> Delete
-                          </button>
+                          </button>}
                         </>
                       )}
                     </div>
@@ -521,7 +518,7 @@ export const ExpensesView = () => {
         onClose={closeModal}
         title={editingId ? `Edit Expense ${editingId}` : 'Add Expense Record'}
         description={editingId
-          ? 'Administrator edit. Approval status is not changed by editing.'
+          ? (['cfo', 'admin'].includes(userRole) ? 'Approval status is not changed by editing.' : 'After you save, this expense goes back to the CFO for approval.')
           : ['cfo', 'admin'].includes(userRole)
             ? 'Expenses you add are approved immediately.'
             : 'Submit a new verified business expense for Manager & CFO approval.'}
