@@ -59,7 +59,8 @@ def pkr(value):
 
 
 def payroll_cost(qs):
-    return total(qs, 'gross_salary') + total(qs, 'allowances')
+    # Earnings as recorded on each entry: net pay plus what was deducted from it.
+    return total(qs, 'net_salary') + total(qs, 'tax_deducted') + total(qs, 'other_deductions')
 
 
 def total(qs, field):

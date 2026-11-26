@@ -104,7 +104,7 @@ PAYROLL_EXAMPLES = [
     ['01-Oct-2026', 'Sundas Qayyum', '70378403', '01-Oct-2026', 'Employee Salary Cheque Acknowledgement', '',
      70000, 10000, '', 80000, 200, 79800, 'Executive', 'Operations', 'Islamabad', '', '', ''],
     ['02-Oct-2026', 'Faisal Atta', '70378402', '02-Oct-2026', 'Employee Salary Cheque Acknowledgement', '',
-     216250, '', 4500, 216250, 16250, 200000, 'Manager', 'Finance', 'Islamabad', '', '', ''],
+     216250, '', 4500, 220750, 16250, 204500, 'Manager', 'Finance', 'Islamabad', '', '', ''],
     ['01-Oct-2026', 'Maheen Javed', '70378407', '01-Oct-2026', '', 'Stipend Cheque Acknowledgement',
      20000, 10000, '', 30000, '', 30000, 'Intern', 'Marketing', 'Islamabad', '', '', ''],
 ]

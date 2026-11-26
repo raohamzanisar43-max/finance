@@ -109,11 +109,13 @@ const normalizePayroll = (p) => {
     location:       p.location || '',
     basicSalary:    basic,
     allowances,
-    // Total earnings (basic + allowances): the company cost used by every total/report.
-    grossSalary:    basic + allowances,
+    // Total earnings as recorded (net + deductions): the company cost used by every total/report.
+    grossSalary:    p.net_salary == null
+      ? basic + allowances + Number(p.extra_expenses || 0)
+      : Number(p.net_salary) + Number(p.tax_deducted || 0) + Number(p.other_deductions || 0),
     taxDeducted:    Number(p.tax_deducted || 0),
     otherDeductions: Number(p.other_deductions || 0),
-    netSalary:      Number(p.net_salary ?? basic + allowances),
+    netSalary:      Number(p.net_salary ?? basic + allowances + Number(p.extra_expenses || 0)),
     payPeriod:      p.pay_period || '',
     designation:    p.designation || '',
     paymentMode:    p.payment_mode || '',

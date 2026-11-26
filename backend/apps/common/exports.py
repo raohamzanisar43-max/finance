@@ -59,7 +59,9 @@ def payroll_export(period=None):
             e.payment_date, e.employee_name, e.cheque_number, e.cheque_date,
             EMPLOYEE_ACK if e.payee_type == 'Employee' else '',
             STIPEND_ACK if e.payee_type == 'Stipend' else '',
-            basic, _num(conveyance), _num(e.extra_expenses), basic + conveyance,
+            basic, _num(conveyance), _num(e.extra_expenses),
+            float(e.net_salary + e.tax_deducted + e.other_deductions),   # gross as recorded on the entry
+           
             _num(e.tax_deducted), _num_always(e.net_salary),
             e.designation, e.department, e.location, e.payment_mode, e.payment_status, e.notes,
         ])

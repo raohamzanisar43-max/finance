@@ -15,7 +15,7 @@ class PayrollEntry(models.Model):
     gross_salary  = models.DecimalField(max_digits=12, decimal_places=2, help_text='Basic salary')
     allowances    = models.DecimalField(max_digits=12, decimal_places=2, default=0, help_text='Conveyance allowance')
     extra_expenses = models.DecimalField(max_digits=12, decimal_places=2, default=0,
-                                         help_text='Expenses claimed by the employee; listed on the sheet, not part of net pay')
+                                         help_text='Expenses claimed by the employee; reimbursed with the salary (added to net pay)')
     pay_period    = models.CharField(max_length=50)
     net_salary    = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     tax_deducted  = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -44,6 +44,6 @@ class PayrollEntry(models.Model):
         if not self.ref_id:
             self.ref_id = next_ref_id(PayrollEntry, 'PAY', 4001, 0)
         # Net pay is always derived so an edited figure can never leave a stale total behind.
-        self.net_salary = (Decimal(self.gross_salary) + Decimal(self.allowances or 0)
+        self.net_salary = (Decimal(self.gross_salary) + Decimal(self.allowances or 0) + Decimal(self.extra_expenses or 0)
                            - Decimal(self.tax_deducted or 0) - Decimal(self.other_deductions or 0))
         super().save(*args, **kwargs)

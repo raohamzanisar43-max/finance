@@ -60,7 +60,9 @@ export const PayrollView = () => {
     extra: {},
   });
   const [formData, setFormData] = useState(emptyForm);
-  const earnings = (Number(formData.basicSalary) || 0) + (Number(formData.allowances) || 0);
+  const earnings = (Number(formData.basicSalary) || 0) + (Number(formData.allowances) || 0) + (Number(formData.extraExpenses) || 0);
+  // Salaries paid before extra expenses were added to net pay keep their original amount.
+  const extraInNet = (p) => p.grossSalary >= p.basicSalary + p.allowances + p.extraExpenses - 0.005;
   const previewNet = earnings - (Number(formData.taxDeducted) || 0) - (Number(formData.otherDeductions) || 0);
 
   // ── Month filter: every month's sheet lives side by side ──
@@ -262,7 +264,7 @@ export const PayrollView = () => {
                   <td className="amount-mono text-emerald-700 font-extrabold text-base">
                     {formatPKR(pay.grossSalary)}
                     {pay.extraExpenses > 0 && (
-                      <span className="block text-[10px] text-slate-500 font-medium">+ extra exp. {formatPKR(pay.extraExpenses)}</span>
+                      <span className="block text-[10px] text-slate-500 font-medium">{extraInNet(pay) ? 'incl.' : 'not in net:'} extra exp. {formatPKR(pay.extraExpenses)}</span>
                     )}
                   </td>
                   <td className="amount-mono text-rose-700 font-bold text-sm">
@@ -522,7 +524,7 @@ export const PayrollView = () => {
                 </div>
                 <div>
                   <label className="text-xs font-bold text-slate-700 uppercase">Extra Expenses (PKR)</label>
-                  <input type="number" min="0" step="any" value={formData.extraExpenses} onChange={(e) => setFormData({ ...formData, extraExpenses: e.target.value })} className="input-field mt-1 amount-mono" placeholder="Listed on sheet, not in net" />
+                  <input type="number" min="0" step="any" value={formData.extraExpenses} onChange={(e) => setFormData({ ...formData, extraExpenses: e.target.value })} className="input-field mt-1 amount-mono" placeholder="Added to net salary" />
                 </div>
               </div>
 
@@ -634,6 +636,12 @@ export const PayrollView = () => {
                   <span>Allowances:</span>
                   <span className="amount-mono">{formatPKR(selectedPayslip.allowances)}</span>
                 </div>
+                {selectedPayslip.extraExpenses > 0 && (
+                  <div className="flex justify-between text-slate-700 font-medium">
+                    <span>Extra Expenses{extraInNet(selectedPayslip) ? '' : ' (not part of net)'}:</span>
+                    <span className="amount-mono">{formatPKR(selectedPayslip.extraExpenses)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-rose-700 font-medium">
                   <span>Tax Deducted:</span>
                   <span className="amount-mono">- {formatPKR(selectedPayslip.taxDeducted)}</span>

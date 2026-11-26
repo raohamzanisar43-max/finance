@@ -708,7 +708,7 @@ class AcknowledgementSalarySheetTests(PortalTestCase):
                          ('70378403', datetime.date(2026, 10, 1), datetime.date(2026, 10, 1)))
         self.assertEqual((sundas.payment_mode, sundas.payment_status, sundas.payee_type), ('Cheque', 'Paid', 'Employee'))
         faisal = PayrollEntry.objects.get(employee_name='Faisal Atta')
-        self.assertEqual((faisal.extra_expenses, faisal.net_salary), (Decimal('4500'), Decimal('200000')))
+        self.assertEqual((faisal.extra_expenses, faisal.net_salary), (Decimal('4500'), Decimal('204500')))      # extra expenses are paid with salary
 
     def test_stipend_and_no_cheque_rows(self):
         self.upload()
@@ -1444,3 +1444,15 @@ class StaffEditGoesToCFOTests(PortalTestCase):
         self.assertEqual(self.as_role('staff').delete(f'/api/payroll/{pid}/').status_code, 403)
         self.as_role('cfo').post('/api/payroll/mark_paid/', {'ids': [pid]}, format='json')
         self.assertEqual(self.as_role('staff').patch(f'/api/payroll/{pid}/', {'gross_salary': '1'}).status_code, 403)
+
+
+class ExtraExpensesInNetPayTests(PortalTestCase):
+    def test_extra_expenses_are_added_to_net_pay_and_payroll_cost(self):
+        from apps.assistant.engine import payroll_cost
+        res = self.as_role('cfo').post('/api/payroll/', {
+            'employee_name': 'M.Ali', 'designation': 'Xyz', 'department': 'Engineering', 'pay_period': 'November 2026',
+            'gross_salary': '110000', 'allowances': '2000', 'extra_expenses': '1000',
+            'tax_deducted': '700', 'other_deductions': '200'})
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(Decimal(res.data['net_salary']), Decimal('112100'))
+        self.assertEqual(payroll_cost(PayrollEntry.objects.all()), Decimal('113000'))
