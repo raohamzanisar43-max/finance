@@ -17,7 +17,7 @@ from django.db.models import Count, Sum
 
 from apps.budgeting.models import Budget
 from apps.expenses.models import Expense, Reimbursement
-from apps.payroll.models import PayrollEntry
+from apps.payroll.models import DEDUCTION_FIELDS, PayrollEntry
 from apps.procurement.models import Procurement, VendorInvoice
 from apps.projects.models import ClientInvoice, Project
 
@@ -60,7 +60,7 @@ def pkr(value):
 
 def payroll_cost(qs):
     # Earnings as recorded on each entry: net pay plus what was deducted from it.
-    return total(qs, 'net_salary') + total(qs, 'tax_deducted') + total(qs, 'other_deductions')
+    return total(qs, 'net_salary') + sum((total(qs, f) for f in DEDUCTION_FIELDS), Decimal('0'))
 
 
 def total(qs, field):

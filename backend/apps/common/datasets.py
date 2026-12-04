@@ -19,6 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 from apps.budgeting.serializers import BudgetSerializer
 from apps.expenses.serializers import ExpenseCreateSerializer, ReimbursementCreateSerializer
+from apps.payroll.models import DEDUCTION_FIELDS, EARNING_FIELDS
 from apps.payroll.serializers import PayrollCreateSerializer
 from apps.procurement.serializers import ProcurementCreateSerializer, VendorInvoiceCreateSerializer
 from apps.projects.serializers import ClientInvoiceCreateSerializer, ProjectCreateSerializer
@@ -89,24 +90,42 @@ def _expense_extra(user, role, options):
 
 
 # ─── Payroll / "Acknowledgement Salary Sheet" ───────────────────────────────
-PAYROLL_HEADERS = [
-    'Date', 'Employee Name', 'Cheque Number', 'Cheque Date', 'Employee Salary Cheque Acknowledgement',
-    'Stipend Cheque Acknowledgement', 'Basic Salary', 'Conveyance Allowance', 'Extra Expenses', 'Gross Salary',
-    'Income Tax', 'Net Salary', 'Designation', 'Department', 'Location', 'Payment Mode', 'Payment Status', 'Remarks',
+_PAYROLL_LAYOUT = [
+    # (heading, field)  '_...' = helper read by _prepare_payroll(); None = shown but computed by the server.
+    ('Date', 'payment_date'), ('Employee Name', 'employee_name'), ('Cheque Number', 'cheque_number'),
+    ('Cheque Date', 'cheque_date'), ('Employee Salary Cheque Acknowledgement', '_employee_ack'),
+    ('Stipend Cheque Acknowledgement', '_stipend_ack'),
+    ('Basic Salary', 'gross_salary'), ('Conveyance Allowance', 'allowances'),
+    ('House Rent Allowance', 'house_rent'), ('Medical Allowance', 'medical_allowance'),
+    ('Other Allowance', 'other_allowance'), ('Overtime / Incentive', 'overtime'),
+    ('Extra Expenses', 'extra_expenses'), ('Gross Salary', '_gross_salary'),
+    ('Income Tax', 'tax_deducted'), ('EOBI', 'eobi_deduction'), ('Loan / Advance Recovery', 'loan_recovery'),
+    ('Leave Without Pay', 'leave_deduction'), ('Other Deductions', 'other_deductions'),
+    ('Total Deductions', '_total_deductions'), ('Net Salary', None),
+    ('Employee ID', 'employee_code'), ('Designation', 'designation'), ('Department', 'department'),
+    ('Location', 'location'), ('Grade', 'grade'), ('Bank / Payment Reference', 'bank_reference'),
+    ('Working Days / Days Paid', 'working_days'), ('Other Allowance Detail', 'other_allowance_label'),
+    ('Other Deduction Detail', 'other_deduction_label'),
+    ('Payment Mode', 'payment_mode'), ('Payment Status', 'payment_status'), ('Remarks', 'notes'),
 ]
-# '_...' columns are helper columns read by _prepare_payroll(); None = shown but ignored (computed server-side).
-PAYROLL_COLUMNS = [
-    'payment_date', 'employee_name', 'cheque_number', 'cheque_date', '_employee_ack',
-    '_stipend_ack', 'gross_salary', 'allowances', 'extra_expenses', '_gross_salary',
-    'tax_deducted', None, 'designation', 'department', 'location', 'payment_mode', 'payment_status', 'notes',
-]
+PAYROLL_HEADERS = [heading for heading, _ in _PAYROLL_LAYOUT]
+PAYROLL_COLUMNS = [field for _, field in _PAYROLL_LAYOUT]
+
+
+def _example(**values):
+    return [values.get(heading, '') for heading in PAYROLL_HEADERS]
+
+
 PAYROLL_EXAMPLES = [
-    ['01-Oct-2026', 'Sundas Qayyum', '70378403', '01-Oct-2026', 'Employee Salary Cheque Acknowledgement', '',
-     70000, 10000, '', 80000, 200, 79800, 'Executive', 'Operations', 'Islamabad', '', '', ''],
-    ['02-Oct-2026', 'Faisal Atta', '70378402', '02-Oct-2026', 'Employee Salary Cheque Acknowledgement', '',
-     216250, '', 4500, 220750, 16250, 204500, 'Manager', 'Finance', 'Islamabad', '', '', ''],
-    ['01-Oct-2026', 'Maheen Javed', '70378407', '01-Oct-2026', '', 'Stipend Cheque Acknowledgement',
-     20000, 10000, '', 30000, '', 30000, 'Intern', 'Marketing', 'Islamabad', '', '', ''],
+    _example(**{'Date': '01-Oct-2026', 'Employee Name': 'Sundas Qayyum', 'Cheque Number': '70378403',
+                'Cheque Date': '01-Oct-2026', 'Employee Salary Cheque Acknowledgement': 'Employee Salary Cheque Acknowledgement',
+                'Basic Salary': 70000, 'Conveyance Allowance': 10000, 'Gross Salary': 80000, 'Income Tax': 200,
+                'Total Deductions': 200, 'Net Salary': 79800, 'Designation': 'Executive', 'Department': 'Operations',
+                'Location': 'Islamabad', 'Grade': 'G3'}),
+    _example(**{'Date': '01-Oct-2026', 'Employee Name': 'Maheen Javed', 'Cheque Number': '70378407',
+                'Cheque Date': '01-Oct-2026', 'Stipend Cheque Acknowledgement': 'Stipend Cheque Acknowledgement',
+                'Basic Salary': 15000, 'Conveyance Allowance': 5000, 'Gross Salary': 20000, 'Net Salary': 20000,
+                'Designation': 'Intern', 'Department': 'Marketing', 'Location': 'Islamabad', 'Grade': 'G1'}),
 ]
 
 
@@ -132,6 +151,10 @@ def _fix_swapped_dates(payload):
             payload[key] = swapped.isoformat()
 
 
+def _amount(text):
+    return Decimal(CURRENCY_NOISE.sub('', str(text or '0')) or '0')
+
+
 def _prepare_payroll(payload):
     """Turn the sheet's helper columns into model fields."""
     _fix_swapped_dates(payload)
@@ -142,15 +165,19 @@ def _prepare_payroll(payload):
         stipend_ack = stipend_ack or 'Stipend'
     gross = payload.pop('_gross_salary', None)
 
-    # If a row has no Basic Salary, derive it from the sheet's Gross Salary: gross minus any
-    # allowance, so a stipend paid entirely as conveyance is not counted twice.
+    # If a row has no Basic Salary, derive it from the sheet's Gross Salary: gross minus the
+    # allowances, so a stipend paid entirely as conveyance is not counted twice.
     if not payload.get('gross_salary') and gross:
         try:
-            gross_value = Decimal(CURRENCY_NOISE.sub('', gross))
-            allowance = Decimal(CURRENCY_NOISE.sub('', payload.get('allowances') or '0') or '0')
-            payload['gross_salary'] = str(max(gross_value - allowance, Decimal('0')))
+            allowances = sum(_amount(payload.get(f)) for f in EARNING_FIELDS if f not in ('gross_salary', 'extra_expenses'))
+            payload['gross_salary'] = str(max(_amount(gross) - allowances, Decimal('0')))
         except InvalidOperation:
             payload['gross_salary'] = gross   # let the serializer report it
+
+    # A sheet that only has a "Total Deductions" column: keep that figure so net pay is right.
+    total_deductions = payload.pop('_total_deductions', None)
+    if total_deductions and not any(payload.get(f) for f in DEDUCTION_FIELDS):
+        payload['other_deductions'] = total_deductions
 
     if not payload.get('payee_type'):
         payload['payee_type'] = 'Stipend' if stipend_ack else 'Employee'
@@ -274,14 +301,14 @@ DATASETS = {
             'remarks': 'notes', 'conveyance': 'allowances', 'allowance': 'allowances', 'date': 'payment_date',
             'cheque_no': 'cheque_number', 'cheque': 'cheque_number', 'acknowledgement_type': '_ack_type',
         }),
-        'carry': ['_employee_ack', '_stipend_ack', '_gross_salary', '_ack_type'],
+        'carry': ['_employee_ack', '_stipend_ack', '_gross_salary', '_total_deductions', '_ack_type'],
         'fallback_for': {'gross_salary': '_gross_salary'},
         'defaults': _payroll_defaults,
         'context': _payroll_context,
         'prepare': _prepare_payroll,
         'key_field': 'employee_name',
-        'require_any': ['gross_salary', '_gross_salary', 'allowances', 'extra_expenses', 'tax_deducted'],
-        'sum_columns': (6, 7, 8, 9, 10, 11),
+        'require_any': [*EARNING_FIELDS, '_gross_salary', 'tax_deducted'],
+        'sum_columns': tuple(range(6, 21)),
         'label_column': 1,
     },
     'reimbursements': _simple_dataset(
@@ -330,10 +357,24 @@ PAYROLL_SYNONYMS = {
     'employee_name': ['name', 'employee', 'staff', 'staff_name', 'emp_name', 'employee_name', 'full_name', 'member'],
     'gross_salary': ['basic', 'basic_pay', 'basic_salary', 'salary', 'pay', 'monthly_salary', 'base_salary',
                      'base_pay'],
-    'allowances': ['allowance', 'allowances', 'conveyance', 'conveyance_allowance', 'ta', 'da', 'hra', 'benefits',
-                   'travel_allowance'],
-    'tax_deducted': ['tax', 'income_tax', 'w_h_tax', 'wht', 'tax_deduction', 'tax_deducted'],
-    'other_deductions': ['deductions', 'deduction', 'advance', 'loan', 'other_deductions', 'absent_deduction'],
+    'allowances': ['allowance', 'allowances', 'conveyance', 'conveyance_allowance', 'ta', 'da', 'benefits',
+                   'travel_allowance', 'transport_allowance', 'fuel_allowance', 'transport_fuel_allowance'],
+    'house_rent': ['house_rent', 'house_rent_allowance', 'hra'],
+    'medical_allowance': ['medical', 'medical_allowance'],
+    'other_allowance': ['other_allowance', 'other_allowances'],
+    'overtime': ['overtime', 'incentive', 'overtime_incentive', 'bonus'],
+    'tax_deducted': ['tax', 'income_tax', 'w_h_tax', 'wht', 'tax_deduction', 'tax_deducted', 'withholding_tax',
+                     'income_tax_withholding_tax'],
+    'eobi_deduction': ['eobi', 'statutory_deduction', 'eobi_statutory_deduction'],
+    'loan_recovery': ['advance', 'loan', 'salary_advance', 'loan_recovery', 'loan_salary_advance_recovery'],
+    'leave_deduction': ['leave_without_pay', 'lwp', 'absence', 'absent_deduction', 'leave_deduction',
+                        'leave_without_pay_absence'],
+    'other_deductions': ['deductions', 'deduction', 'other_deductions', 'other_deduction'],
+    '_total_deductions': ['total_deductions', 'total_deduction'],
+    'grade': ['grade', 'pay_grade'],
+    'employee_code': ['employee_id', 'emp_id', 'employee_code', 'emp_code'],
+    'bank_reference': ['bank', 'bank_payment_reference', 'payment_reference', 'account_number'],
+    'working_days': ['working_days', 'days_paid', 'working_days_days_paid'],
     'pay_period': ['month', 'period', 'salary_month', 'for_month', 'pay_month', 'pay_period'],
     'designation': ['designation', 'position', 'title', 'role', 'job_title', 'post'],
     'department': ['department', 'dept'],

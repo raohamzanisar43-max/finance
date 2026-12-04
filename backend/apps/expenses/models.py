@@ -28,6 +28,7 @@ class Expense(models.Model):
         ('Subscriptions',           'Subscriptions'),
         ('Stationery',              'Stationery'),
         ('Extra Expense',           'Extra Expense'),
+        ('Reimbursement',           'Reimbursement'),
         ('Other',                   'Other'),
     ]
 

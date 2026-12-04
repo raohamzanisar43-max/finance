@@ -17,13 +17,15 @@ import {
 
 const FinanceContext = createContext(null);
 
+import { EARNINGS, DEDUCTIONS, SLIP_TEXT, sumOf } from '../utils/payroll';
+
 // Static reference data (not stored in backend — just config)
 const DEPARTMENTS = ['Engineering', 'Product', 'Marketing', 'Sales', 'Operations', 'HR', 'Finance'];
 const LOCATIONS   = ['Islamabad', 'Lahore', 'Karachi', 'London', 'New York', 'San Francisco (HQ)'];
 const CATEGORIES  = [
   'Software Licenses', 'Hardware & Equipment', 'Travel & Lodging',
   'Office Supplies', 'Client Entertainment', 'Events & Conferences',
-  'Professional Services', 'Subscriptions', 'Stationery', 'Extra Expense', 'Other'
+  'Professional Services', 'Subscriptions', 'Stationery', 'Extra Expense', 'Reimbursement', 'Other'
 ];
 
 // ─── Data Normalizers (backend snake_case → frontend camelCase) ──────────────
@@ -100,22 +102,21 @@ const normalizeVendorInvoice = (i) => ({
 });
 
 const normalizePayroll = (p) => {
-  const basic = Number(p.gross_salary || 0);
-  const allowances = Number(p.allowances || 0);
+  const amounts = Object.fromEntries([...EARNINGS, ...DEDUCTIONS].map(([key, field]) => [key, Number(p[field] || 0)]));
+  const text = Object.fromEntries(SLIP_TEXT.map(([key, field]) => [key, p[field] || '']));
+  const totalDeductions = sumOf(amounts, DEDUCTIONS);
+  const net = p.net_salary == null ? sumOf(amounts, EARNINGS) - totalDeductions : Number(p.net_salary);
   return {
     id:             p.ref_id || p.id,
     employeeName:   p.employee_name,
     department:     p.department || '',
     location:       p.location || '',
-    basicSalary:    basic,
-    allowances,
+    ...amounts,
+    ...text,
+    totalDeductions,
+    netSalary:      net,
     // Total earnings as recorded (net + deductions): the company cost used by every total/report.
-    grossSalary:    p.net_salary == null
-      ? basic + allowances + Number(p.extra_expenses || 0)
-      : Number(p.net_salary) + Number(p.tax_deducted || 0) + Number(p.other_deductions || 0),
-    taxDeducted:    Number(p.tax_deducted || 0),
-    otherDeductions: Number(p.other_deductions || 0),
-    netSalary:      Number(p.net_salary ?? basic + allowances + Number(p.extra_expenses || 0)),
+    grossSalary:    net + totalDeductions,
     payPeriod:      p.pay_period || '',
     designation:    p.designation || '',
     paymentMode:    p.payment_mode || '',
@@ -124,7 +125,6 @@ const normalizePayroll = (p) => {
     paymentDate:    p.payment_date || '',
     chequeNumber:   p.cheque_number || '',
     chequeDate:     p.cheque_date || '',
-    extraExpenses:  Number(p.extra_expenses || 0),
     notes:          p.notes || '',
     extra:          p.extra || {},
     _pk:            p.id,
@@ -205,16 +205,13 @@ const payrollPayload = (data, forEdit = false) => ({
   employee_name: data.employeeName,
   department:    data.department || '',
   location:      data.location || '',
-  gross_salary:  Number(data.basicSalary),
-  allowances:    Number(data.allowances) || 0,
-  tax_deducted:  Number(data.taxDeducted) || 0,
-  other_deductions: Number(data.otherDeductions) || 0,
+  ...Object.fromEntries([...EARNINGS, ...DEDUCTIONS].map(([key, field]) => [field, Number(data[key]) || 0])),
+  ...Object.fromEntries(SLIP_TEXT.map(([key, field]) => [field, data[key] || ''])),
   pay_period:    data.payPeriod || 'Current Month',
   designation:   data.designation || '',
   payment_mode:  data.paymentMode || '',
   payment_status: data.paymentStatus || 'Unpaid',
   payee_type:    data.payeeType || 'Employee',
-  extra_expenses: Number(data.extraExpenses) || 0,
   cheque_number: data.chequeNumber || '',
   ...(data.paymentDate || forEdit ? { payment_date: data.paymentDate || null } : {}),
   ...(data.chequeDate || forEdit ? { cheque_date: data.chequeDate || null } : {}),

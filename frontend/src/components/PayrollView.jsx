@@ -6,6 +6,8 @@ import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { ExportButton } from './ExportButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
+import { SalarySlip } from './SalarySlip';
+import { EARNINGS, DEDUCTIONS, SLIP_TEXT, sumOf, extraInNet } from '../utils/payroll';
 import {
   Users,
   Plus,
@@ -13,7 +15,6 @@ import {
   Building,
   MapPin,
   CheckCircle2,
-  Printer,
   Pencil,
   Trash2,
   X
@@ -45,25 +46,34 @@ export const PayrollView = () => {
     department: departments[0] || 'Engineering',
     location: locations[0] || 'Islamabad',
     payPeriod: new Date().toISOString().slice(0, 7),   // <input type="month"> value, e.g. 2026-09
-    basicSalary: '',
-    allowances: '',
-    taxDeducted: '',
-    otherDeductions: '',
+    ...Object.fromEntries([...EARNINGS, ...DEDUCTIONS, ...SLIP_TEXT].map(([key]) => [key, ''])),
     paymentMode: 'Cheque',
     paymentStatus: 'Unpaid',
     payeeType: 'Employee',
     paymentDate: '',
     chequeNumber: '',
     chequeDate: '',
-    extraExpenses: '',
     notes: '',
     extra: {},
   });
   const [formData, setFormData] = useState(emptyForm);
-  const earnings = (Number(formData.basicSalary) || 0) + (Number(formData.allowances) || 0) + (Number(formData.extraExpenses) || 0);
-  // Salaries paid before extra expenses were added to net pay keep their original amount.
-  const extraInNet = (p) => p.grossSalary >= p.basicSalary + p.allowances + p.extraExpenses - 0.005;
-  const previewNet = earnings - (Number(formData.taxDeducted) || 0) - (Number(formData.otherDeductions) || 0);
+  const previewGross = sumOf(formData, EARNINGS);
+  const previewDeductions = sumOf(formData, DEDUCTIONS);
+  const previewNet = previewGross - previewDeductions;
+  const amountInput = ([key, , label]) => (
+    <div key={key}>
+      <label className="text-xs font-bold text-slate-700 uppercase">{label} (PKR){key === 'basicSalary' && <span className="text-rose-500"> *</span>}</label>
+      <input type="number" min="0" step="any" required={key === 'basicSalary'} placeholder="0" value={formData[key]}
+        onChange={(e) => setFormData({ ...formData, [key]: e.target.value })} className="input-field mt-1 amount-mono" />
+    </div>
+  );
+  const textInput = (key, label, placeholder) => (
+    <div>
+      <label className="text-xs font-bold text-slate-700 uppercase">{label}</label>
+      <input type="text" placeholder={placeholder} value={formData[key]}
+        onChange={(e) => setFormData({ ...formData, [key]: e.target.value })} className="input-field mt-1" />
+    </div>
+  );
 
   // ── Month filter: every month's sheet lives side by side ──
   const [month, setMonth] = useState('All');
@@ -98,17 +108,14 @@ export const PayrollView = () => {
       department: pay.department,
       location: pay.location,
       payPeriod: monthValue(pay.payPeriod),
+      ...Object.fromEntries([...EARNINGS, ...DEDUCTIONS, ...SLIP_TEXT].map(([key]) => [key, pay[key] || ''])),
       basicSalary: pay.basicSalary,
-      allowances: pay.allowances || '',
-      taxDeducted: pay.taxDeducted || '',
-      otherDeductions: pay.otherDeductions || '',
       paymentMode: pay.paymentMode,
       paymentStatus: pay.paymentStatus,
       payeeType: pay.payeeType,
       paymentDate: pay.paymentDate,
       chequeNumber: pay.chequeNumber,
       chequeDate: pay.chequeDate,
-      extraExpenses: pay.extraExpenses || '',
       notes: pay.notes,
       extra: { ...(pay.extra || {}) },
     });
@@ -129,7 +136,7 @@ export const PayrollView = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.employeeName || !formData.basicSalary) {
+    if (!formData.employeeName || formData.basicSalary === '') {
       alert('Please fill in employee name and basic salary.');
       return;
     }
@@ -220,8 +227,8 @@ export const PayrollView = () => {
                 <th>Payroll Ref</th>
                 <th>Employee Name & Role</th>
                 <th>Cheque</th>
-                <th>Earnings (Basic + Conveyance)</th>
-                <th>Deductions</th>
+                <th>Gross Salary</th>
+                <th>Total Deductions</th>
                 <th>Net Salary</th>
                 <th>Department</th>
                 <th>Month</th>
@@ -268,7 +275,7 @@ export const PayrollView = () => {
                     )}
                   </td>
                   <td className="amount-mono text-rose-700 font-bold text-sm">
-                    {formatPKR(pay.taxDeducted + pay.otherDeductions)}
+                    {formatPKR(pay.totalDeductions)}
                   </td>
                   <td className="amount-mono text-slate-900 font-extrabold text-base">
                     {formatPKR(pay.netSalary)}
@@ -330,7 +337,6 @@ export const PayrollView = () => {
                   </td>
                 </tr>
               ))}
-              (
                 <tr>
                   <td colSpan={10 + extraColumns.length} className="p-0">
                     <button
@@ -342,7 +348,6 @@ export const PayrollView = () => {
                     </button>
                   </td>
                 </tr>
-              )}
             </tbody>
             {rows.length > 0 && (
               <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-extrabold text-slate-900">
@@ -354,7 +359,7 @@ export const PayrollView = () => {
                     {formatPKR(rows.reduce((a, p) => a + p.grossSalary, 0))}
                   </td>
                   <td className="py-3.5 px-4 amount-mono text-rose-700 whitespace-nowrap">
-                    {formatPKR(rows.reduce((a, p) => a + p.taxDeducted + p.otherDeductions, 0))}
+                    {formatPKR(rows.reduce((a, p) => a + p.totalDeductions, 0))}
                   </td>
                   <td className="py-3.5 px-4 amount-mono text-base whitespace-nowrap">
                     {formatPKR(rows.reduce((a, p) => a + p.netSalary, 0))}
@@ -452,54 +457,22 @@ export const PayrollView = () => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Basic Salary (PKR)<span className="text-rose-500"> *</span></label>
-                  <input
-                    type="number"
-                    min="0" step="any"
-                    required
-                    placeholder="e.g. 150000"
-                    value={formData.basicSalary}
-                    onChange={(e) => setFormData({ ...formData, basicSalary: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Conveyance Allowance (PKR)</label>
-                  <input
-                    type="number"
-                    min="0" step="any"
-                    
-                    placeholder="e.g. 20000"
-                    value={formData.allowances}
-                    onChange={(e) => setFormData({ ...formData, allowances: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Income Tax (PKR)</label>
-                  <input
-                    type="number"
-                    min="0" step="any"
-                    
-                    placeholder="e.g. 8000"
-                    value={formData.taxDeducted}
-                    onChange={(e) => setFormData({ ...formData, taxDeducted: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Other Deductions (PKR)</label>
-                  <input
-                    type="number"
-                    min="0" step="any"
-                    
-                    placeholder="Advances / loans / absences"
-                    value={formData.otherDeductions}
-                    onChange={(e) => setFormData({ ...formData, otherDeductions: e.target.value })}
-                    className="input-field mt-1 amount-mono"
-                  />
-                </div>
+                {textInput('employeeCode', 'Employee ID', 'e.g. NL-014')}
+                {textInput('grade', 'Grade', 'e.g. G1')}
+                {textInput('bankReference', 'Bank / Payment Reference', 'Bank name or account')}
+                {textInput('workingDays', 'Working Days / Days Paid', 'e.g. 30 / 30')}
+              </div>
+
+              <h4 className="text-xs font-extrabold uppercase text-emerald-800 border-b border-slate-200 pb-1">Earnings</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {EARNINGS.map(amountInput)}
+                {textInput('otherAllowanceLabel', 'Other Allowance (specify)', 'Optional')}
+              </div>
+
+              <h4 className="text-xs font-extrabold uppercase text-rose-700 border-b border-slate-200 pb-1">Deductions</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {DEDUCTIONS.map(amountInput)}
+                {textInput('otherDeductionLabel', 'Other Deduction (specify)', 'Optional')}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -522,15 +495,15 @@ export const PayrollView = () => {
                   <label className="text-xs font-bold text-slate-700 uppercase">Date</label>
                   <input type="date" value={formData.paymentDate} onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })} className="input-field mt-1 font-mono" />
                 </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase">Extra Expenses (PKR)</label>
-                  <input type="number" min="0" step="any" value={formData.extraExpenses} onChange={(e) => setFormData({ ...formData, extraExpenses: e.target.value })} className="input-field mt-1 amount-mono" placeholder="Added to net salary" />
-                </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm">
-                <span className="font-bold text-emerald-900">Net Salary (auto-calculated)</span>
-                <span className="amount-mono font-extrabold text-emerald-700 text-lg">{formatPKR(previewNet)}</span>
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm space-y-1">
+                <div className="flex justify-between text-slate-700"><span>Gross Salary</span><span className="amount-mono font-bold">{formatPKR(previewGross)}</span></div>
+                <div className="flex justify-between text-rose-700"><span>Total Deductions</span><span className="amount-mono font-bold">- {formatPKR(previewDeductions)}</span></div>
+                <div className="flex justify-between border-t border-emerald-200 pt-1">
+                  <span className="font-bold text-emerald-900">Net Salary Payable</span>
+                  <span className="amount-mono font-extrabold text-emerald-700 text-lg">{formatPKR(previewNet)}</span>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -587,97 +560,7 @@ export const PayrollView = () => {
         onCancel={() => setDeleting(null)}
       />
 
-      {/* Generated Payslip Modal */}
-      {selectedPayslip && (
-        <div className="modal-overlay" onClick={() => setSelectedPayslip(null)}>
-          <div className="modal-content p-6 space-y-4 max-w-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-emerald-700" />
-                Employee Official Payslip Document
-              </h3>
-              <button onClick={() => setSelectedPayslip(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Printable Payslip Card */}
-            <div className="p-6 rounded-xl bg-slate-50 border border-slate-200 space-y-4 text-xs font-sans shadow-xs">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                <div>
-                  <h4 className="text-base font-extrabold text-slate-900">NOVU LABS</h4>
-                  <p className="text-[10px] text-slate-500 font-medium">Finance Department • Monthly Payroll Slip</p>
-                </div>
-                <div className="text-right">
-                  <p className="font-mono text-emerald-700 font-bold">{selectedPayslip.payPeriod}</p>
-                  <p className="text-[10px] text-slate-500">Ref: {selectedPayslip.id}</p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 text-slate-700">
-                <div>
-                  <p className="text-slate-500 uppercase text-[10px] font-bold">Employee Name</p>
-                  <p className="font-bold text-slate-900 text-sm">{selectedPayslip.employeeName}</p>
-                  <p className="text-slate-500 font-medium">{selectedPayslip.designation || 'Salaried Staff'}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 uppercase text-[10px] font-bold">Department / Location</p>
-                  <p className="font-bold text-slate-900">{selectedPayslip.department}</p>
-                  <p className="text-slate-500 font-medium">{selectedPayslip.location}</p>
-                </div>
-              </div>
-
-              <div className="border-t border-b border-slate-200 py-3 space-y-2">
-                <div className="flex justify-between font-bold text-slate-900">
-                  <span>Basic Salary:</span>
-                  <span className="amount-mono">{formatPKR(selectedPayslip.basicSalary)}</span>
-                </div>
-                <div className="flex justify-between text-slate-700 font-medium">
-                  <span>Allowances:</span>
-                  <span className="amount-mono">{formatPKR(selectedPayslip.allowances)}</span>
-                </div>
-                {selectedPayslip.extraExpenses > 0 && (
-                  <div className="flex justify-between text-slate-700 font-medium">
-                    <span>Extra Expenses{extraInNet(selectedPayslip) ? '' : ' (not part of net)'}:</span>
-                    <span className="amount-mono">{formatPKR(selectedPayslip.extraExpenses)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-rose-700 font-medium">
-                  <span>Tax Deducted:</span>
-                  <span className="amount-mono">- {formatPKR(selectedPayslip.taxDeducted)}</span>
-                </div>
-                <div className="flex justify-between text-rose-700 font-medium">
-                  <span>Other Deductions:</span>
-                  <span className="amount-mono">- {formatPKR(selectedPayslip.otherDeductions)}</span>
-                </div>
-              </div>
-
-              <div className="flex justify-between items-center pt-2">
-                <span className="font-extrabold text-slate-900">NET PAYOUT:</span>
-                <span className="text-xl font-extrabold text-emerald-700 amount-mono">
-                  {formatPKR(selectedPayslip.netSalary)}
-                </span>
-              </div>
-              <p className="text-[10px] text-slate-500 font-medium">
-                {selectedPayslip.paymentStatus} {selectedPayslip.paymentMode ? `via ${selectedPayslip.paymentMode}` : ''}
-              </p>
-            </div>
-
-            <div className="flex justify-between items-center border-t border-slate-200 pt-3">
-              <button
-                onClick={() => window.print()}
-                className="btn btn-secondary text-xs flex items-center gap-1.5"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                Print Payslip
-              </button>
-              <button onClick={() => setSelectedPayslip(null)} className="btn btn-primary text-xs">
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {selectedPayslip && <SalarySlip pay={selectedPayslip} onClose={() => setSelectedPayslip(null)} />}
     </div>
   );
 };

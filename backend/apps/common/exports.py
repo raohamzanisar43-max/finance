@@ -7,7 +7,7 @@ import datetime
 
 from apps.customfields.services import active_fields
 from apps.expenses.models import Expense
-from apps.payroll.models import PayrollEntry
+from apps.payroll.models import DEDUCTION_FIELDS, PayrollEntry
 
 from .datasets import EXPENSE_HEADERS, PAYROLL_HEADERS
 
@@ -54,23 +54,25 @@ def payroll_export(period=None):
     records = list(qs)
     rows = []
     for e in records:
-        basic, conveyance = float(e.gross_salary), float(e.allowances or 0)
+        deductions = sum(float(getattr(e, f) or 0) for f in DEDUCTION_FIELDS)
         rows.append([
             e.payment_date, e.employee_name, e.cheque_number, e.cheque_date,
             EMPLOYEE_ACK if e.payee_type == 'Employee' else '',
             STIPEND_ACK if e.payee_type == 'Stipend' else '',
-            basic, _num(conveyance), _num(e.extra_expenses),
-            float(e.net_salary + e.tax_deducted + e.other_deductions),   # gross as recorded on the entry
-           
-            _num(e.tax_deducted), _num_always(e.net_salary),
-            e.designation, e.department, e.location, e.payment_mode, e.payment_status, e.notes,
+            float(e.gross_salary), _num(e.allowances), _num(e.house_rent), _num(e.medical_allowance),
+            _num(e.other_allowance), _num(e.overtime), _num(e.extra_expenses),
+            _num_always(e.net_salary) + deductions,             # gross as recorded on the entry
+            _num(e.tax_deducted), _num(e.eobi_deduction), _num(e.loan_recovery), _num(e.leave_deduction),
+            _num(e.other_deductions), _num(deductions), _num_always(e.net_salary),
+            e.employee_code, e.designation, e.department, e.location, e.grade, e.bank_reference, e.working_days,
+            e.other_allowance_label, e.other_deduction_label, e.payment_mode, e.payment_status, e.notes,
         ])
     labels, extras = _custom_cells('payroll', records)
     rows = [row + extra for row, extra in zip(rows, extras)]
     options = {
         'title': 'ACKNOWLEDGEMENT SALARY SHEET',
         'subtitle': f'Month of {period}' if period else 'All Periods',
-        'sum_columns': (6, 7, 8, 9, 10, 11),
+        'sum_columns': tuple(range(6, 21)),
         'label_column': 1,
         'sheet_name': 'Salary Sheet',
     }

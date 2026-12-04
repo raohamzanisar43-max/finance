@@ -6,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.db.models import Sum, Count
 import datetime
 
-from .models import PayrollEntry
+from .models import DEDUCTION_FIELDS, PayrollEntry
 from .serializers import PayrollSerializer, PayrollCreateSerializer
 from apps.audit.helpers import log_action
 from apps.users.permissions import IsCFO, IsManagerOrAbove, WriteRoles
@@ -80,13 +80,14 @@ class PayrollSummaryView(APIView):
 
     def get(self, request):
         totals = PayrollEntry.objects.aggregate(
-            gross=Sum('gross_salary'), net=Sum('net_salary'),
-            tax=Sum('tax_deducted'), count=Count('id'),
+            net=Sum('net_salary'), count=Count('id'), **{f: Sum(f) for f in DEDUCTION_FIELDS},
         )
+        deductions = sum(totals[f] or 0 for f in DEDUCTION_FIELDS)
         return Response({
-            'total_gross_payroll': float(totals['gross'] or 0),
+            'total_gross_payroll': float((totals['net'] or 0) + deductions),
             'total_net_payroll':   float(totals['net'] or 0),
-            'total_tax_deducted':  float(totals['tax'] or 0),
+            'total_tax_deducted':  float(totals['tax_deducted'] or 0),
+            'total_deductions':    float(deductions),
             'employee_count':      totals['count'],
         })
 

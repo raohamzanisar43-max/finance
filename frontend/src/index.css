@@ -446,3 +446,17 @@ select.input-field {
   border-color: #94a3b8;
   color: #0f172a;
 }
+
+/* Printing the salary slip: only the slip, on one A4 page, with its colours. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body:has(.slip-overlay) #root,
+  body:has(.slip-overlay) .no-print { display: none !important; }
+  body:has(.slip-overlay) { min-height: 0; background: #fff; }
+  .slip-overlay { position: static; background: none; backdrop-filter: none; padding: 0; display: block; }
+  .slip-overlay .slip-modal {
+    max-width: none !important; max-height: none; overflow: visible; border: 0; box-shadow: none;
+    padding: 0; animation: none; transform: none;
+  }
+  .slip-overlay * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

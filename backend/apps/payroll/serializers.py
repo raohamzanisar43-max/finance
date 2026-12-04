@@ -3,7 +3,7 @@ import re
 
 from rest_framework import serializers
 from apps.customfields.services import CustomValuesField
-from .models import PayrollEntry
+from .models import DEDUCTION_FIELDS, EARNING_FIELDS, PayrollEntry
 
 
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
@@ -41,41 +41,24 @@ class PayrollCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model  = PayrollEntry
-        fields = ['employee_name', 'designation', 'department', 'location', 'gross_salary', 'allowances',
-                  'extra_expenses', 'tax_deducted', 'other_deductions', 'pay_period', 'payee_type',
+        fields = ['employee_name', 'employee_code', 'designation', 'department', 'location', 'grade',
+                  'bank_reference', 'working_days', *EARNING_FIELDS, 'other_allowance_label',
+                  *DEDUCTION_FIELDS, 'other_deduction_label', 'pay_period', 'payee_type',
                   'payment_date', 'cheque_number', 'cheque_date', 'payment_mode', 'payment_status', 'notes', 'extra']
 
     def validate_pay_period(self, value):
         return normalize_period(value)
 
-    def validate_gross_salary(self, value):
-        # Basic may be 0 when the whole payment is an allowance (e.g. a conveyance-only stipend).
-        if value < 0:
-            raise serializers.ValidationError('Basic salary cannot be negative.')
-        return value
-
-    def _non_negative(self, value, label):
-        if value is not None and value < 0:
-            raise serializers.ValidationError(f'{label} cannot be negative.')
-        return value
-
-    def validate_allowances(self, value):
-        return self._non_negative(value, 'Allowances')
-
-    def validate_tax_deducted(self, value):
-        return self._non_negative(value, 'Tax')
-
-    def validate_extra_expenses(self, value):
-        return self._non_negative(value, 'Extra expenses')
-
-    def validate_other_deductions(self, value):
-        return self._non_negative(value, 'Deductions')
-
     def validate(self, attrs):
-        earnings = attrs.get('gross_salary', 0) + (attrs.get('allowances') or 0)
+        errors = {name: f'{name.replace("_", " ").capitalize()} cannot be negative.'
+                  for name in (*EARNING_FIELDS, *DEDUCTION_FIELDS) if (attrs.get(name) or 0) < 0}
+        if errors:
+            raise serializers.ValidationError(errors)
+        # On a partial edit, fields that were not sent keep their saved value.
+        value = lambda name: attrs.get(name, getattr(self.instance, name, 0)) or 0
+        earnings = sum(value(n) for n in EARNING_FIELDS)
         if earnings <= 0:
             raise serializers.ValidationError({'gross_salary': 'Total earnings must be greater than zero.'})
-        deductions = (attrs.get('tax_deducted') or 0) + (attrs.get('other_deductions') or 0)
-        if deductions > earnings:
+        if sum(value(n) for n in DEDUCTION_FIELDS) > earnings:
             raise serializers.ValidationError({'other_deductions': 'Deductions cannot exceed total earnings.'})
         return attrs

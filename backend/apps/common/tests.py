@@ -1456,3 +1456,52 @@ class ExtraExpensesInNetPayTests(PortalTestCase):
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(Decimal(res.data['net_salary']), Decimal('112100'))
         self.assertEqual(payroll_cost(PayrollEntry.objects.all()), Decimal('113000'))
+
+
+class SalarySlipFieldsTests(PortalTestCase):
+    SLIP = {'employee_name': 'Slip Person', 'designation': 'Executive', 'department': 'Marketing',
+            'pay_period': 'December 2026', 'grade': 'G1', 'employee_code': 'NL-1', 'working_days': '30 / 30',
+            'gross_salary': '15000', 'house_rent': '2000', 'medical_allowance': '1000', 'allowances': '5000',
+            'other_allowance': '500', 'overtime': '700', 'extra_expenses': '300',
+            'tax_deducted': '100', 'eobi_deduction': '370', 'loan_recovery': '1000', 'leave_deduction': '200',
+            'other_deductions': '30'}
+
+    def create(self):
+        res = self.as_role('cfo').post('/api/payroll/', self.SLIP)
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data
+
+    def test_net_is_gross_minus_total_deductions(self):
+        data = self.create()
+        self.assertEqual(Decimal(data['net_salary']), Decimal('24500') - Decimal('1700'))
+        summary = self.as_role('cfo').get('/api/payroll/summary/').data
+        self.assertEqual((summary['total_gross_payroll'], summary['total_deductions'], summary['total_net_payroll']),
+                         (24500.0, 1700.0, 22800.0))
+
+    def test_partial_edit_keeps_other_amounts(self):
+        pk = self.create()['id']
+        res = self.as_role('admin').patch(f'/api/payroll/{pk}/', {'employee_name': 'Renamed'})
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(Decimal(res.data['net_salary']), Decimal('22800'))
+        self.assertEqual(self.as_role('admin').patch(f'/api/payroll/{pk}/', {'eobi_deduction': '-1'}).status_code, 400)
+
+    def test_export_balances_and_reimports(self):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import load_workbook
+        self.create()
+        res = self.as_role('cfo').get('/api/export/payroll/?period=December 2026')
+        ws = load_workbook(io.BytesIO(res.content)).active
+        row = dict(zip([c.value for c in ws[3]], [c.value for c in ws[4]]))
+        self.assertEqual((row['Gross Salary'], row['Total Deductions'], row['Net Salary']), (24500, 1700, 22800))
+        PayrollEntry.objects.all().delete()
+        again = self.as_role('cfo').post('/api/import/payroll/', {
+            'file': SimpleUploadedFile('salary.xlsx', res.content)}, format='multipart')
+        self.assertEqual(again.status_code, 201, again.data)
+        entry = PayrollEntry.objects.get()
+        self.assertEqual((entry.net_salary, entry.house_rent, entry.eobi_deduction, entry.grade, entry.employee_code),
+                         (Decimal('22800'), Decimal('2000'), Decimal('370'), 'G1', 'NL-1'))
+
+    def test_reimbursement_is_an_expense_category(self):
+        res = self.as_role('staff').post('/api/expenses/', self.expense_payload(category='Reimbursement'))
+        self.assertEqual(res.status_code, 201, res.data)
