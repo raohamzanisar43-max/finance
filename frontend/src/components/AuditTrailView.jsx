@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
-import { History, Shield, Search, Filter, Clock } from 'lucide-react';
+import { Clock } from 'lucide-react';
 
 export const AuditTrailView = () => {
   const { auditLogs } = useFinance();

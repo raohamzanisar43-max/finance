@@ -12,12 +12,10 @@ import {
   Users,
   Plus,
   FileText,
-  Building,
-  MapPin,
   CheckCircle2,
   Pencil,
   Trash2,
-  X
+  X,
 } from 'lucide-react';
 
 export const PayrollView = () => {
@@ -30,8 +28,7 @@ export const PayrollView = () => {
     markPayrollPaid,
     updatePayrollEntry,
     deletePayrollEntry,
-    customFields,
-    totalPayrollSpend
+    customFields
   } = useFinance();
 
   const [isModalOpen, setIsModalOpen] = useState(false);

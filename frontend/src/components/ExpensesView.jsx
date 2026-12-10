@@ -9,21 +9,11 @@ import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
   Plus,
-  Filter,
-  CheckCircle2,
-  XCircle,
-  Eye,
   Paperclip,
   Pencil,
   Trash2,
   FileText,
-  Building,
-  MapPin,
-  Clock,
-  ShieldCheck,
   Search,
-  Check,
-  X
 } from 'lucide-react';
 import {
   Button,

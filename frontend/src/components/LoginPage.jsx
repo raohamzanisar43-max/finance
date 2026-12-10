@@ -1,64 +1,20 @@
 /**
  * Finance Portal — Professional Login Page
- * JWT Authentication with role-based quick-login and premium dark design
+ * JWT Authentication with premium dark design
  */
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import logoIcon from '../assets/logo-icon.png';
-
-const DEMO_ACCOUNTS = [
-  {
-    role:     'admin',
-    label:    'Admin',
-    email:    'admin@finance.com',
-    password: 'Admin@1234',
-    color:    'from-red-500 to-rose-600',
-    badge:    'bg-red-500/20 text-red-400 border-red-500/30',
-    icon:     '🛡️',
-    desc:     'Full system access',
-  },
-  {
-    role:     'cfo',
-    label:    'CFO',
-    email:    'cfo@finance.com',
-    password: 'CFO@12345',
-    color:    'from-amber-500 to-orange-600',
-    badge:    'bg-amber-500/20 text-amber-400 border-amber-500/30',
-    icon:     '👑',
-    desc:     'Approve & manage all',
-  },
-  {
-    role:     'manager',
-    label:    'Manager',
-    email:    'manager@finance.com',
-    password: 'Manager@123',
-    color:    'from-blue-500 to-indigo-600',
-    badge:    'bg-blue-500/20 text-blue-400 border-blue-500/30',
-    icon:     '📊',
-    desc:     'Department oversight',
-  },
-  {
-    role:     'staff',
-    label:    'Staff',
-    email:    'staff@finance.com',
-    password: 'Staff@1234',
-    color:    'from-emerald-500 to-teal-600',
-    badge:    'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
-    icon:     '💼',
-    desc:     'Submit & track',
-  },
-];
 
 export const LoginPage = ({ onLogin }) => {
   const { login, isLoggingIn, authError, setAuthError } = useAuth();
   const [email,       setEmail]       = useState('');
   const [password,    setPassword]    = useState('');
   const [showPass,    setShowPass]    = useState(false);
-  const [activeDemo,  setActiveDemo]  = useState(null);
   const [shake,       setShake]       = useState(false);
 
   // Reset error when typing
-  useEffect(() => { if (authError) setAuthError(null); }, [email, password]);
+  useEffect(() => { setAuthError(null); }, [email, password, setAuthError]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -69,18 +25,6 @@ export const LoginPage = ({ onLogin }) => {
     } else {
       setShake(true);
       setTimeout(() => setShake(false), 600);
-    }
-  };
-
-  const handleDemoLogin = async (account) => {
-    setActiveDemo(account.role);
-    setEmail(account.email);
-    setPassword(account.password);
-    const result = await login(account.email, account.password);
-    if (result.success) {
-      onLogin?.();
-    } else {
-      setActiveDemo(null);
     }
   };
 
@@ -213,51 +157,6 @@ export const LoginPage = ({ onLogin }) => {
             </button>
           </form>
 
-          {/* ── Demo Quick Login (local development only; demo users are not seeded in production) ── */}
-          {import.meta.env.DEV && (
-          <div className="mt-8">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="flex-1 h-px bg-slate-800" />
-              <span className="text-xs text-slate-500 font-medium">Quick Demo Access</span>
-              <div className="flex-1 h-px bg-slate-800" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map((account) => (
-                <button
-                  key={account.role}
-                  onClick={() => handleDemoLogin(account)}
-                  disabled={isLoggingIn}
-                  className={`relative group p-3 rounded-xl border transition-all duration-200 text-left
-                    ${activeDemo === account.role
-                      ? `bg-gradient-to-br ${account.color} border-transparent shadow-lg`
-                      : 'bg-slate-800/40 border-slate-700/50 hover:border-slate-600 hover:bg-slate-800/70'
-                    } disabled:opacity-50 disabled:cursor-not-allowed`}
-                >
-                  <div className="flex items-start gap-2">
-                    <span className="text-lg leading-none">{account.icon}</span>
-                    <div className="min-w-0">
-                      <div className={`text-xs font-bold leading-tight ${activeDemo === account.role ? 'text-white' : 'text-slate-200'}`}>
-                        {account.label}
-                      </div>
-                      <div className={`text-xs leading-tight mt-0.5 ${activeDemo === account.role ? 'text-white/70' : 'text-slate-500'}`}>
-                        {account.desc}
-                      </div>
-                    </div>
-                  </div>
-                  {activeDemo === account.role && isLoggingIn && (
-                    <div className="absolute inset-0 rounded-xl flex items-center justify-center bg-black/20">
-                      <svg className="animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                      </svg>
-                    </div>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-          )}
         </div>
 
         {/* ── Footer ── */}

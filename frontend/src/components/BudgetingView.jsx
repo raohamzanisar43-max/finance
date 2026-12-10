@@ -3,17 +3,15 @@ import { ImportButton } from './ImportButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
 import {
-  PieChart,
   Edit2,
   AlertTriangle,
-  CheckCircle2,
   Building2,
   MapPin,
   ShieldAlert,
   Info,
   FolderGit2,
   Plus,
-  X
+  X,
 } from 'lucide-react';
 
 export const BudgetingView = () => {

@@ -5,21 +5,11 @@ import { useFinance } from '../context/FinanceContext';
 import {
   FolderGit2,
   Plus,
-  DollarSign,
-  Building,
-  MapPin,
-  Calendar,
-  CheckCircle2,
-  Clock,
   ShieldCheck,
   BookOpen,
   Cpu,
-  Search,
-  Filter,
   FileText,
   X,
-  TrendingUp,
-  ArrowUpRight
 } from 'lucide-react';
 
 export const ProjectsView = () => {
@@ -27,7 +17,6 @@ export const ProjectsView = () => {
     projects,
     expenses,
     procurement,
-    payroll,
     clientInvoices,
     departments,
     locations,

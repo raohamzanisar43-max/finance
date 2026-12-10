@@ -3,20 +3,10 @@ import { ImportButton } from './ImportButton';
 import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
-import {
-  FileSpreadsheet,
-  Plus,
-  AlertCircle,
-  CheckCircle2,
-  Calendar,
-  Building,
-  DollarSign,
-  X
-} from 'lucide-react';
+import { FileSpreadsheet, Plus } from 'lucide-react';
 import {
   Button,
   Badge,
-  Card,
   Modal,
   Input,
   Select,
@@ -27,7 +17,7 @@ import {
   TableRow,
   TableHeader,
   TableCell,
-  EmptyState
+  EmptyState,
 } from './ui';
 
 export const VendorInvoicesView = () => {

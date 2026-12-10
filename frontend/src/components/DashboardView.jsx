@@ -5,23 +5,17 @@ import {
   TrendingUp,
   TrendingDown,
   DollarSign,
-  PieChart,
-  Users,
   AlertTriangle,
   CheckCircle2,
   Clock,
   ArrowUpRight,
   ArrowDownRight,
   PlusCircle,
-  ShieldAlert,
-  ArrowRight
+  ArrowRight,
 } from 'lucide-react';
 import {
   MetricCard,
   Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
   Button,
   Badge,
   Table,
@@ -30,7 +24,7 @@ import {
   TableBody,
   TableRow,
   TableHeader,
-  TableCell
+  TableCell,
 } from './ui';
 
 export const DashboardView = ({ setActiveTab }) => {
@@ -43,13 +37,11 @@ export const DashboardView = ({ setActiveTab }) => {
     netGrossProfit,
     grossMarginPercent,
     pendingApprovalsCount,
-    overdueVendorInvoicesCount,
     budgets,
     expenses,
     procurement,
     payroll,
-    projects,
-    userRole
+    projects
   } = useFinance();
 
   const getDepartmentSpend = (deptName) => {

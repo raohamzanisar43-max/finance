@@ -3,19 +3,10 @@ import { ImportButton } from './ImportButton';
 import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
-import {
-  ArrowDownLeft,
-  Plus,
-  Building,
-  Calendar,
-  CheckCircle2,
-  TrendingUp,
-  X
-} from 'lucide-react';
+import { Plus, TrendingUp } from 'lucide-react';
 import {
   Button,
   Badge,
-  Card,
   Modal,
   Input,
   Select,
@@ -26,7 +17,7 @@ import {
   TableRow,
   TableHeader,
   TableCell,
-  EmptyState
+  EmptyState,
 } from './ui';
 
 export const ClientInvoicesView = () => {

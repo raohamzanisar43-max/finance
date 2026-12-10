@@ -1,16 +1,7 @@
 import React, { useState } from 'react';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
-import {
-  TrendingUp,
-  Download,
-  Building2,
-  MapPin,
-  FolderGit2,
-  PieChart,
-  FileSpreadsheet,
-  CheckCircle2
-} from 'lucide-react';
+import { Download, Building2, MapPin } from 'lucide-react';
 
 export const ReportsView = () => {
   const {

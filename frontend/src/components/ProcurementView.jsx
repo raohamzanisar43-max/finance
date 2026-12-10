@@ -2,21 +2,10 @@ import React, { useState } from 'react';
 import { ImportButton } from './ImportButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
-import {
-  ShoppingCart,
-  Plus,
-  AlertTriangle,
-  CheckCircle2,
-  PackageCheck,
-  Truck,
-  Building,
-  DollarSign,
-  X
-} from 'lucide-react';
+import { ShoppingCart, Plus, AlertTriangle } from 'lucide-react';
 import {
   Button,
   Badge,
-  Card,
   Modal,
   Input,
   Select,
@@ -27,7 +16,7 @@ import {
   TableRow,
   TableHeader,
   TableCell,
-  EmptyState
+  EmptyState,
 } from './ui';
 
 export const ProcurementView = () => {

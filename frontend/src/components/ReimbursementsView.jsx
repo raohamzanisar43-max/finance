@@ -3,21 +3,10 @@ import { ImportButton } from './ImportButton';
 import { AttachmentsButton, useAttachmentCounts } from './AttachmentsButton';
 import { formatPKR } from '../utils/currency';
 import { useFinance } from '../context/FinanceContext';
-import {
-  RotateCcw,
-  Plus,
-  Paperclip,
-  CheckCircle2,
-  DollarSign,
-  User,
-  Calendar,
-  X,
-  FileCheck
-} from 'lucide-react';
+import { RotateCcw, Plus, Paperclip, User } from 'lucide-react';
 import {
   Button,
   Badge,
-  Card,
   Modal,
   Input,
   Select,
@@ -28,7 +17,7 @@ import {
   TableRow,
   TableHeader,
   TableCell,
-  EmptyState
+  EmptyState,
 } from './ui';
 
 export const ReimbursementsView = () => {
